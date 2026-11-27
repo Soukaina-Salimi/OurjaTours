@@ -1,0 +1,29 @@
+
+# Environment
+.env
+.env.*
+!.env.example
+backend/.env
+frontend/.env.local
+
+# Dependencies
+backend/vendor/
+frontend/node_modules/
+
+# Next.js
+frontend/.next/
+frontend/out/
+
+# Laravel
+backend/storage/logs/*
+backend/storage/framework/cache/*
+backend/storage/framework/sessions/*
+backend/storage/framework/views/*
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+Thumbs.db
+.DS_Store

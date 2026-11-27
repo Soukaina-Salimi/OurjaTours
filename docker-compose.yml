@@ -1,0 +1,117 @@
+services:
+  # -------------------------
+  # Reverse Proxy
+  # -------------------------
+  nginx:
+    image: nginx:alpine
+    container_name: ourja_nginx
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      - ./infrastructure/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - frontend
+      - backend
+    networks:
+      - ourja_network
+
+  # -------------------------
+  # Frontend - Next.js
+  # -------------------------
+  # -------------------------
+  # Frontend - Next.js
+  # -------------------------
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: ourja_frontend
+    working_dir: /app
+    command: sh -c "npm install && npm run dev"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules # <-- L'astuce magique : un volume anonyme
+      - /app/.next
+    environment:
+      NODE_ENV: development
+      NEXT_PUBLIC_API_URL: /api
+    expose:
+      - "3000"
+    networks:
+      - ourja_network
+
+  # -------------------------
+  # Backend - Laravel
+  # -------------------------
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ourja_backend
+    volumes:
+      - ./backend:/var/www/html
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "true"
+      DB_CONNECTION: pgsql
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: ourja_db
+      DB_USERNAME: ourja_user
+      DB_PASSWORD: ourja_password
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    expose:
+      - "80"
+    networks:
+      - ourja_network
+
+  # -------------------------
+  # Database - PostgreSQL
+  # -------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: ourja_postgres
+    environment:
+      POSTGRES_DB: ourja_db
+      POSTGRES_USER: ourja_user
+      POSTGRES_PASSWORD: ourja_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ourja_user -d ourja_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    expose:
+      - "5432"
+    networks:
+      - ourja_network
+
+  # -------------------------
+  # Redis
+  # -------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: ourja_redis
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    expose:
+      - "6379"
+    networks:
+      - ourja_network
+
+networks:
+  ourja_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
