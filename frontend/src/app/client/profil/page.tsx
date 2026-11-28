@@ -3,8 +3,10 @@
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import Link from "next/link";
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 
-// --- ICONES --- (Réutiliser)
+// --- ICONES ---
 const LayoutDashboard = () => (
   <svg
     width="18"
@@ -88,24 +90,147 @@ const UploadIcon = () => (
 );
 
 export default function ProfilPage() {
-  return (
-    <main className="min-h-screen bg-urja-black text-white font-sans selection:bg-urja-red selection:text-white">
-      <div className="fixed inset-0 z-0 pointer-events-none">
-        <div className="absolute top-0 left-0 w-[600px] h-[600px] bg-urja-red/10 rounded-full blur-[150px]"></div>
-        <div className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-blue-500/5 rounded-full blur-[150px]"></div>
+  const router = useRouter();
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [message, setMessage] = useState({ type: "", text: "" });
+
+  const [formData, setFormData] = useState({
+    name: "",
+    email: "",
+    phone: "",
+  });
+
+  // Charger les infos
+  useEffect(() => {
+    const fetchProfile = async () => {
+      const token = localStorage.getItem("auth_token");
+      if (!token) {
+        router.push("/connexion");
+        return;
+      }
+
+      try {
+        const res = await fetch("/api/me", {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/json",
+          },
+        });
+        const json = await res.json();
+        if (json.success) {
+          setFormData({
+            name: json.data.name || "",
+            email: json.data.email || "",
+            phone: json.data.phone || "",
+          });
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    fetchProfile();
+  }, [router]);
+
+  const handleLogout = async () => {
+    const token = localStorage.getItem("auth_token");
+    try {
+      if (token)
+        await fetch("/api/logout", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/json",
+          },
+        });
+    } catch (error) {
+      console.error(error);
+    } finally {
+      localStorage.clear();
+      window.location.href = "/connexion";
+    }
+  };
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setFormData({ ...formData, [e.target.name]: e.target.value });
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSubmitting(true);
+    setMessage({ type: "", text: "" });
+    const token = localStorage.getItem("auth_token");
+
+    try {
+      const res = await fetch("/api/client/profile", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(formData),
+      });
+      const data = await res.json();
+
+      if (res.ok) {
+        setMessage({
+          type: "success",
+          text: "Profil mis à jour avec succès !",
+        });
+        // Mettre à jour le nom dans le localStorage pour la Navbar
+        localStorage.setItem("user_name", formData.name);
+      } else {
+        setMessage({
+          type: "error",
+          text: data.message || "Erreur lors de la mise à jour.",
+        });
+      }
+    } catch (err) {
+      setMessage({ type: "error", text: "Erreur serveur." });
+    } finally {
+      setIsSubmitting(false);
+      setTimeout(() => setMessage({ type: "", text: "" }), 3000);
+    }
+  };
+
+  if (isLoading)
+    return (
+      <div className="min-h-screen bg-[#050505] text-white flex items-center justify-center">
+        Chargement...
       </div>
+    );
+
+  const initials =
+    formData.name
+      .split(" ")
+      .map((n) => n[0])
+      .join("")
+      .substring(0, 2)
+      .toUpperCase() || "C";
+
+  return (
+    <main className="min-h-screen bg-[#050505] text-white font-sans selection:bg-red-600 selection:text-white">
+      <div className="fixed inset-0 z-0 pointer-events-none">
+        <div className="absolute top-0 left-0 w-[600px] h-[600px] bg-red-600/10 rounded-full blur-[150px]"></div>
+      </div>
+
       <Navbar />
+
       <div className="relative z-10 max-w-[1400px] mx-auto px-6 pt-32 pb-20 flex flex-col lg:flex-row gap-8">
-        {/* Sidebar (identique) */}
+        {/* SIDEBAR */}
         <aside className="w-full lg:w-64 flex-shrink-0">
           <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl p-4 sticky top-28 flex flex-col gap-2">
             <div className="flex items-center gap-3 p-3 mb-4 border-b border-white/10">
-              <div className="w-10 h-10 rounded-full bg-urja-red/20 border border-urja-red/30 flex items-center justify-center text-urja-red font-bold text-sm">
-                JD
+              <div className="w-10 h-10 rounded-full bg-red-600/20 border border-red-600/30 flex items-center justify-center text-red-600 font-bold text-sm">
+                {initials}
               </div>
               <div>
-                <p className="text-sm font-medium text-white">Jean Dupont</p>
-                <p className="text-[10px] text-gray-500">Membre depuis 2022</p>
+                <p className="text-sm font-medium text-white truncate w-32">
+                  {formData.name}
+                </p>
+                <p className="text-[10px] text-gray-500">Client</p>
               </div>
             </div>
             {[
@@ -133,63 +258,59 @@ export default function ProfilPage() {
               <Link
                 key={item.name}
                 href={item.link}
-                className={`flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold uppercase tracking-widest transition-all ${item.name === "Mon Profil" ? "bg-urja-red text-white shadow-lg shadow-urja-red/20" : "text-gray-400 hover:text-white hover:bg-white/5"}`}
+                className={`flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold uppercase tracking-widest transition-all ${item.name === "Mon Profil" ? "bg-red-600 text-white shadow-lg shadow-red-600/20" : "text-gray-400 hover:text-white hover:bg-white/5"}`}
               >
-                {item.icon}
-                {item.name}
+                {item.icon} {item.name}
               </Link>
             ))}
             <div className="border-t border-white/10 mt-4 pt-4">
-              <Link
-                href="/"
-                className="flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold uppercase tracking-widest text-gray-400 hover:text-urja-red transition-all"
+              <button
+                onClick={handleLogout}
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold uppercase tracking-widest text-gray-400 hover:text-red-600 transition-all"
               >
                 <LogOut /> Déconnexion
-              </Link>
+              </button>
             </div>
           </div>
         </aside>
 
-        {/* Contenu */}
+        {/* CONTENU */}
         <div className="flex-1">
           <div className="mb-8">
-            <h1 className="font-display text-3xl font-medium mb-1">
-              Mon Profil
-            </h1>
+            <h1 className="text-3xl font-bold mb-1">Mon Profil</h1>
             <p className="text-gray-400 text-sm font-light">
               Gérez vos informations personnelles et vos documents.
             </p>
           </div>
 
+          {message.text && (
+            <div
+              className={`mb-6 p-4 rounded-lg text-sm border ${message.type === "success" ? "bg-green-500/10 border-green-500/50 text-green-400" : "bg-red-500/10 border-red-500/50 text-red-500"}`}
+            >
+              {message.text}
+            </div>
+          )}
+
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            {/* Infos Personnelles (2 cols) */}
+            {/* Infos */}
             <div className="lg:col-span-2 space-y-6">
               <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl p-6 lg:p-8">
-                <h2 className="font-display text-xl font-medium mb-6">
+                <h2 className="text-xl font-bold mb-6">
                   Informations Personnelles
                 </h2>
-                <form className="space-y-5">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                    <div className="space-y-2">
-                      <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-                        Prénom
-                      </label>
-                      <input
-                        type="text"
-                        defaultValue="Jean"
-                        className="w-full bg-urja-black/50 border border-white/10 rounded-lg p-3 text-sm text-white outline-none focus:border-urja-red transition"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-                        Nom
-                      </label>
-                      <input
-                        type="text"
-                        defaultValue="Dupont"
-                        className="w-full bg-urja-black/50 border border-white/10 rounded-lg p-3 text-sm text-white outline-none focus:border-urja-red transition"
-                      />
-                    </div>
+                <form onSubmit={handleSubmit} className="space-y-5">
+                  <div className="space-y-2">
+                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
+                      Nom Complet
+                    </label>
+                    <input
+                      type="text"
+                      name="name"
+                      value={formData.name}
+                      onChange={handleChange}
+                      required
+                      className="w-full bg-black/50 border border-white/10 rounded-lg p-3 text-sm focus:border-red-600 outline-none"
+                    />
                   </div>
                   <div className="space-y-2">
                     <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
@@ -197,8 +318,11 @@ export default function ProfilPage() {
                     </label>
                     <input
                       type="email"
-                      defaultValue="jean.dupont@exemple.com"
-                      className="w-full bg-urja-black/50 border border-white/10 rounded-lg p-3 text-sm text-white outline-none focus:border-urja-red transition"
+                      name="email"
+                      value={formData.email}
+                      onChange={handleChange}
+                      required
+                      className="w-full bg-black/50 border border-white/10 rounded-lg p-3 text-sm focus:border-red-600 outline-none"
                     />
                   </div>
                   <div className="space-y-2">
@@ -207,62 +331,56 @@ export default function ProfilPage() {
                     </label>
                     <input
                       type="tel"
-                      defaultValue="+212 6 00 00 00 00"
-                      className="w-full bg-urja-black/50 border border-white/10 rounded-lg p-3 text-sm text-white outline-none focus:border-urja-red transition"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-                      Adresse
-                    </label>
-                    <input
-                      type="text"
-                      defaultValue="Avenue Hassan II, Agadir"
-                      className="w-full bg-urja-black/50 border border-white/10 rounded-lg p-3 text-sm text-white outline-none focus:border-urja-red transition"
+                      name="phone"
+                      value={formData.phone}
+                      onChange={handleChange}
+                      className="w-full bg-black/50 border border-white/10 rounded-lg p-3 text-sm focus:border-red-600 outline-none"
                     />
                   </div>
                   <button
-                    type="button"
-                    className="bg-white text-urja-black px-6 py-3 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-urja-red hover:text-white transition-all mt-2"
+                    type="submit"
+                    disabled={isSubmitting}
+                    className="bg-white text-black px-6 py-3 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-red-600 hover:text-white transition-all mt-2 disabled:opacity-50"
                   >
-                    Enregistrer les modifications
+                    {isSubmitting
+                      ? "Enregistrement..."
+                      : "Enregistrer les modifications"}
                   </button>
                 </form>
               </div>
             </div>
 
-            {/* Documents (1 col) */}
+            {/* Documents (Placeholder pour l'instant) */}
             <div className="space-y-6">
               <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl p-6">
-                <h2 className="font-display text-xl font-medium mb-4">
-                  Documents
-                </h2>
+                <h2 className="text-xl font-bold mb-4">Documents</h2>
                 <div className="space-y-4">
-                  <div className="border border-dashed border-white/20 rounded-xl p-4 text-center cursor-pointer hover:border-urja-red hover:bg-white/5 transition">
-                    <div className="text-urja-red flex justify-center mb-2">
+                  <div className="border border-dashed border-white/20 rounded-xl p-4 text-center cursor-not-allowed opacity-50">
+                    <div className="text-red-600 flex justify-center mb-2">
                       <UploadIcon />
                     </div>
                     <p className="text-xs font-bold text-white mb-1">
                       Permis de conduire
                     </p>
                     <p className="text-[10px] text-gray-500">
-                      Format JPG, PNG ou PDF (Max 5MB)
+                      Bientôt disponible
                     </p>
                   </div>
-                  <div className="border border-dashed border-white/20 rounded-xl p-4 text-center cursor-pointer hover:border-urja-red hover:bg-white/5 transition">
-                    <div className="text-urja-red flex justify-center mb-2">
+                  <div className="border border-dashed border-white/20 rounded-xl p-4 text-center cursor-not-allowed opacity-50">
+                    <div className="text-red-600 flex justify-center mb-2">
                       <UploadIcon />
                     </div>
                     <p className="text-xs font-bold text-white mb-1">
                       Carte d'identité (CIN)
                     </p>
                     <p className="text-[10px] text-gray-500">
-                      Format JPG, PNG ou PDF (Max 5MB)
+                      Bientôt disponible
                     </p>
                   </div>
                 </div>
                 <p className="text-[10px] text-gray-500 mt-4 text-center">
-                  Vos documents sont sécurisés et chiffrés.
+                  La fonctionnalité d'upload arrivera dans une prochaine
+                  version.
                 </p>
               </div>
             </div>

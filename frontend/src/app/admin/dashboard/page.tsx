@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 
-// --- ICONES (Admin) ---
+// --- ICONES (Garde toutes tes icônes existantes) ---
 const LayoutDashboard = () => (
   <svg
     width="18"
@@ -143,19 +144,6 @@ const AlertTriangle = () => (
     <line x1="12" x2="12.01" y1="17" y2="17" />
   </svg>
 );
-const CheckCircle = () => (
-  <svg
-    width="16"
-    height="16"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-  >
-    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-    <polyline points="22 4 12 14.01 9 11.01" />
-  </svg>
-);
 const ArrowUpRight = () => (
   <svg
     width="16"
@@ -174,35 +162,40 @@ const ArrowUpRight = () => (
 );
 
 export default function AdminDashboard() {
-  const [activeTab, setActiveTab] = useState("Tableau de bord");
+  const router = useRouter();
+  const [data, setData] = useState<any>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const menuItems = [
-    {
-      name: "Tableau de bord",
-      icon: <LayoutDashboard />,
-      link: "/admin/dashboard",
-    },
-    { name: "Véhicules", icon: <CarIcon />, link: "/admin/vehicules" },
-    {
-      name: "Réservations",
-      icon: <CalendarIcon />,
-      link: "/admin/reservations",
-    },
-    { name: "Clients", icon: <UsersIcon />, link: "/admin/clients" },
-    {
-      name: "Contrats & Départs",
-      icon: <FileTextIcon />,
-      link: "/admin/contrats",
-    },
-    { name: "Maintenance", icon: <WrenchIcon />, link: "/admin/maintenance" },
-    { name: "Finance", icon: <DollarIcon />, link: "/admin/finance" },
-  ];
+  useEffect(() => {
+    const fetchDashboard = async () => {
+      const token = localStorage.getItem("auth_token");
+      if (!token) {
+        router.push("/connexion");
+        return;
+      }
+
+      try {
+        const res = await fetch("/api/admin/dashboard", {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/json",
+          },
+        });
+        const json = await res.json();
+        if (json.success) setData(json.data);
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    fetchDashboard();
+  }, [router]);
+
   const handleLogout = async () => {
     const token = localStorage.getItem("auth_token");
-
     try {
-      // 1. On demande à Laravel de détruire le token en base de données
-      if (token) {
+      if (token)
         await fetch("/api/logout", {
           method: "POST",
           headers: {
@@ -210,38 +203,43 @@ export default function AdminDashboard() {
             Accept: "application/json",
           },
         });
-      }
     } catch (error) {
-      console.error("Erreur lors de la déconnexion serveur", error);
+      console.error(error);
     } finally {
-      // 2. Quoi qu'il arrive, on nettoie le navigateur
-      localStorage.removeItem("auth_token");
-      localStorage.removeItem("user_role");
-      localStorage.removeItem("user_name");
-
-      // 3. On redirige et on force le rechargement complet (window.location)
-      // C'est plus sûr que router.push pour vider tout l'état de React
+      localStorage.clear();
       window.location.href = "/connexion";
     }
   };
 
+  // Formatage d'heure
+  const formatTime = (dateString: string) => {
+    return new Date(dateString).toLocaleTimeString("fr-FR", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-[#050505] text-white flex items-center justify-center font-bold text-xl animate-pulse">
+        Chargement du tableau de bord...
+      </div>
+    );
+  }
+
   return (
-    /* H-screen et overflow-hidden pour bloquer le scroll global */
     <main className="h-screen w-full bg-[#050505] text-white font-sans overflow-hidden flex flex-col">
-      {/* --- ARRIÈRE-PLAN GLOBAL --- */}
       <div className="fixed inset-0 z-0 pointer-events-none">
         <div className="absolute top-0 left-0 w-[800px] h-[800px] bg-red-600/5 rounded-full blur-[200px]"></div>
-        <div className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-blue-500/5 rounded-full blur-[150px]"></div>
       </div>
 
-      {/* --- NAVBAR ADMIN (Fixe) --- */}
       <nav className="flex-shrink-0 w-full z-50 bg-[#050505]/80 backdrop-blur-xl border-b border-white/5 h-16 flex items-center justify-between px-6">
         <div className="flex items-center gap-3">
           <Link href="/" className="flex items-center group">
             <img
               src="/logo.png"
               alt="Ourja Tours"
-              className="h-10 w-auto object-contain brightness-0 invert opacity-90 group-hover:opacity-100 transition-opacity"
+              className="h-10 w-auto object-contain brightness-0 invert"
             />
           </Link>
         </div>
@@ -253,16 +251,12 @@ export default function AdminDashboard() {
         </div>
       </nav>
 
-      {/* --- CONTENEUR PRINCIPAL (Sidebar + Contenu) --- */}
       <div className="flex flex-1 overflow-hidden relative z-10">
-        {/* --- SIDEBAR (Fixe, scrollable si besoin mais scrollbar cachée) --- */}
         <aside className="w-64 flex-shrink-0 border-r border-white/5 bg-[#050505]/40 hidden lg:flex flex-col h-[calc(100vh-4rem)]">
-          {/* Zone scrollable */}
           <div className="flex-1 overflow-y-auto scrollbar-hide p-4 pt-6">
             <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest px-4 mb-2">
               Menu Principal
             </p>
-
             {[
               {
                 name: "Tableau de bord",
@@ -295,18 +289,12 @@ export default function AdminDashboard() {
               <Link
                 key={item.name}
                 href={item.link}
-                className={`flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold uppercase tracking-widest transition-all ${
-                  item.name === "Tableau de bord"
-                    ? "bg-red-600 text-white shadow-lg shadow-red-600/20"
-                    : "text-gray-400 hover:text-white hover:bg-white/5"
-                }`}
+                className={`flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold uppercase tracking-widest transition-all ${item.name === "Tableau de bord" ? "bg-red-600 text-white shadow-lg shadow-red-600/20" : "text-gray-400 hover:text-white hover:bg-white/5"}`}
               >
                 {item.icon} {item.name}
               </Link>
             ))}
           </div>
-
-          {/* Section basse fixe (Paramètres + Déconnexion) */}
           <div className="p-4 border-t border-white/10 bg-[#050505]/80">
             <Link
               href="/admin/parametres"
@@ -316,140 +304,122 @@ export default function AdminDashboard() {
             </Link>
             <button
               onClick={handleLogout}
-              className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold uppercase tracking-widest text-gray-400 hover:text-red-600 hover:bg-white/5 transition-all mt-1"
+              className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold uppercase tracking-widest text-gray-400 hover:text-red-600 transition-all mt-1"
             >
               <LogOut /> Déconnexion
             </button>
           </div>
         </aside>
 
-        {/* --- CONTENU PRINCIPAL (Scrollable) --- */}
         <div className="flex-1 overflow-y-auto p-6 md:p-10 scrollbar-hide">
-          {/* ... Le reste de votre contenu (Header, Barre de recherche, Grille) ... */}
-          {/* Header */}
-          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
             <div>
-              <h1 className="font-display text-3xl font-medium mb-1">
-                Tableau de bord
-              </h1>
+              <h1 className="text-3xl font-bold mb-1">Tableau de bord</h1>
               <p className="text-gray-400 text-sm font-light">
                 Vue d'ensemble de votre activité.
               </p>
             </div>
-            <div className="flex gap-2">
-              <button className="bg-white/5 border border-white/10 text-white px-4 py-2 rounded-lg text-xs font-bold uppercase tracking-widest hover:bg-white/10 transition">
-                Exporter
-              </button>
+          </div>
+
+          {/* --- KPI CARDS (Dynamiques) --- */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+            <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl p-5 flex flex-col justify-between">
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">
+                Voitures disponibles
+              </p>
+              <div className="flex items-baseline gap-1">
+                <span className="text-3xl font-bold text-green-400">
+                  {data.kpis.available}
+                </span>
+                <span className="text-xs text-gray-500">
+                  / {data.kpis.total_vehicles}
+                </span>
+              </div>
+            </div>
+            <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl p-5 flex flex-col justify-between">
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">
+                Voitures louées
+              </p>
+              <div className="flex items-baseline gap-1">
+                <span className="text-3xl font-bold text-red-600">
+                  {data.kpis.rented}
+                </span>
+                <span className="text-xs text-gray-500">
+                  / {data.kpis.total_vehicles}
+                </span>
+              </div>
+            </div>
+            <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl p-5 flex flex-col justify-between">
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">
+                Revenus du mois
+              </p>
+              <div className="flex items-baseline gap-1">
+                <span className="text-3xl font-bold text-white">
+                  {data.kpis.monthly_revenue}
+                </span>
+                <span className="text-xs text-gray-500">MAD</span>
+              </div>
+            </div>
+            <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl p-5 flex flex-col justify-between">
+              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">
+                Événements aujourd'hui
+              </p>
+              <div className="flex items-baseline gap-1">
+                <span className="text-3xl font-bold text-white">
+                  {data.today_events.pickups.length +
+                    data.today_events.returns.length}
+                </span>
+                <span className="text-xs text-gray-500">départs / retours</span>
+              </div>
             </div>
           </div>
 
-          {/* --- KPI CARDS --- */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {[
-              {
-                label: "Voitures disponibles",
-                value: "24",
-                total: "/ 32",
-                color: "text-green-400",
-              },
-              {
-                label: "Voitures louées",
-                value: "6",
-                total: "/ 32",
-                color: "text-urja-red",
-              },
-              {
-                label: "Réservations du jour",
-                value: "8",
-                total: "",
-                color: "text-white",
-              },
-              {
-                label: "Revenu du mois",
-                value: "125k",
-                total: "DH",
-                color: "text-white",
-              },
-            ].map((kpi, i) => (
-              <div
-                key={i}
-                className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl p-5 flex flex-col justify-between"
-              >
-                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">
-                  {kpi.label}
-                </p>
-                <div className="flex items-baseline gap-1">
-                  <span
-                    className={`text-3xl font-display font-bold ${kpi.color}`}
-                  >
-                    {kpi.value}
-                  </span>
-                  <span className="text-xs text-gray-500">{kpi.total}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* --- SECTION : ALERTES & RÉSERVATIONS DU JOUR --- */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Alertes (Gauche - 2 cols) */}
             <div className="lg:col-span-2 space-y-6">
+              {/* Alertes Dynamiques */}
               <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl p-6">
-                <h2 className="font-display text-lg font-medium mb-4 flex items-center gap-2">
+                <h2 className="text-lg font-bold mb-4 flex items-center gap-2">
                   <AlertTriangle /> Alertes & Tâches
                 </h2>
                 <div className="space-y-3">
-                  {[
-                    {
-                      type: "Retour",
-                      text: "Audi RS6 (AA-123-BB) à récupérer aujourd'hui à 18h",
-                      status: "Urgent",
-                    },
-                    {
-                      type: "Contrat",
-                      text: "Contrat de location à signer pour M. Dupont",
-                      status: "En attente",
-                    },
-                    {
-                      type: "Document",
-                      text: "Assurance de la Mercedes GLC expire dans 5 jours",
-                      status: "Attention",
-                    },
-                    {
-                      type: "Paiement",
-                      text: "Facture impayée pour la réservation RES-2023-089",
-                      status: "Retard",
-                    },
-                  ].map((alert, i) => (
-                    <div
-                      key={i}
-                      className="flex items-center justify-between p-3 bg-urja-black/40 border border-white/5 rounded-xl"
-                    >
-                      <div className="flex items-center gap-3">
-                        <span
-                          className={`w-2 h-2 rounded-full ${alert.status === "Urgent" || alert.status === "Retard" ? "bg-red-500" : alert.status === "Attention" ? "bg-yellow-500" : "bg-blue-500"}`}
-                        ></span>
-                        <p className="text-sm text-gray-300">{alert.text}</p>
+                  {data.alerts.length === 0 ? (
+                    <p className="text-sm text-gray-500 text-center py-4">
+                      Tout est à jour, aucune alerte !
+                    </p>
+                  ) : (
+                    data.alerts.map((alert: any, i: number) => (
+                      <div
+                        key={i}
+                        className="flex items-center justify-between p-3 bg-black/40 border border-white/5 rounded-xl"
+                      >
+                        <div className="flex items-center gap-3">
+                          <span
+                            className={`w-2 h-2 rounded-full ${alert.severity === "danger" ? "bg-red-500" : alert.severity === "warning" ? "bg-yellow-500" : "bg-blue-500"}`}
+                          ></span>
+                          <p className="text-sm text-gray-300">
+                            {alert.message}
+                          </p>
+                        </div>
+                        <span className="text-[9px] font-bold uppercase tracking-widest text-gray-500 bg-white/5 px-2 py-1 rounded">
+                          {alert.type}
+                        </span>
                       </div>
-                      <span className="text-[9px] font-bold uppercase tracking-widest text-gray-500 bg-white/5 px-2 py-1 rounded">
-                        {alert.status}
-                      </span>
-                    </div>
-                  ))}
+                    ))
+                  )}
                 </div>
               </div>
 
-              {/* Réservations du jour (Tableau) */}
+              {/* Départs & Retours du jour (Dynamique) */}
               <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl overflow-hidden">
                 <div className="p-6 border-b border-white/10 flex justify-between items-center">
-                  <h2 className="font-display text-lg font-medium">
+                  <h2 className="text-lg font-bold">
                     Départs & Retours du jour
                   </h2>
                   <Link
-                    href="/admin/reservations"
-                    className="text-[10px] font-bold uppercase tracking-widest text-urja-red hover:text-white transition"
+                    href="/admin/contrats"
+                    className="text-[10px] font-bold uppercase tracking-widest text-red-500 hover:text-white transition"
                   >
-                    Voir tout
+                    Gérer
                   </Link>
                 </div>
                 <table className="w-full text-left text-sm">
@@ -459,119 +429,118 @@ export default function AdminDashboard() {
                       <th className="px-6 py-3 font-bold">Véhicule</th>
                       <th className="px-6 py-3 font-bold">Type</th>
                       <th className="px-6 py-3 font-bold">Heure</th>
-                      <th className="px-6 py-3 font-bold">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5">
-                    {[
-                      {
-                        client: "M. Dupont",
-                        car: "Audi RS6",
-                        type: "Départ",
-                        time: "09:00",
-                        action: "Préparer",
-                      },
-                      {
-                        client: "Mme. Martin",
-                        car: "Mercedes GLC",
-                        type: "Retour",
-                        time: "14:30",
-                        action: "Inspecter",
-                      },
-                      {
-                        client: "M. Bernard",
-                        car: "Range Rover",
-                        type: "Départ",
-                        time: "16:00",
-                        action: "Préparer",
-                      },
-                    ].map((row, i) => (
-                      <tr key={i} className="hover:bg-white/5 transition">
-                        <td className="px-6 py-4 font-medium">{row.client}</td>
-                        <td className="px-6 py-4 text-gray-400">{row.car}</td>
+                    {/* Départs */}
+                    {data.today_events.pickups.map((res: any) => (
+                      <tr
+                        key={`pickup-${res.id}`}
+                        className="hover:bg-white/5 transition"
+                      >
+                        <td className="px-6 py-4 font-medium">
+                          {res.driver_first_name} {res.driver_last_name}
+                        </td>
+                        <td className="px-6 py-4 text-gray-400">
+                          {res.vehicle?.brand} {res.vehicle?.model}
+                        </td>
                         <td className="px-6 py-4">
-                          <span
-                            className={`text-[10px] font-bold uppercase tracking-widest px-2 py-1 rounded-full ${row.type === "Départ" ? "bg-blue-500/10 text-blue-400" : "bg-green-500/10 text-green-400"}`}
-                          >
-                            {row.type}
+                          <span className="text-[10px] font-bold uppercase tracking-widest px-2 py-1 rounded-full bg-blue-500/10 text-blue-400">
+                            Départ
                           </span>
                         </td>
-                        <td className="px-6 py-4 font-mono">{row.time}</td>
-                        <td className="px-6 py-4">
-                          <button className="text-urja-red hover:text-white transition text-[10px] font-bold uppercase tracking-widest">
-                            {row.action} <ArrowUpRight />
-                          </button>
+                        <td className="px-6 py-4 font-mono">
+                          {formatTime(res.start_date)}
                         </td>
                       </tr>
                     ))}
+                    {/* Retours */}
+                    {data.today_events.returns.map((res: any) => (
+                      <tr
+                        key={`return-${res.id}`}
+                        className="hover:bg-white/5 transition"
+                      >
+                        <td className="px-6 py-4 font-medium">
+                          {res.driver_first_name} {res.driver_last_name}
+                        </td>
+                        <td className="px-6 py-4 text-gray-400">
+                          {res.vehicle?.brand} {res.vehicle?.model}
+                        </td>
+                        <td className="px-6 py-4">
+                          <span className="text-[10px] font-bold uppercase tracking-widest px-2 py-1 rounded-full bg-green-500/10 text-green-400">
+                            Retour
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 font-mono">
+                          {formatTime(res.end_date)}
+                        </td>
+                      </tr>
+                    ))}
+                    {data.today_events.pickups.length === 0 &&
+                      data.today_events.returns.length === 0 && (
+                        <tr>
+                          <td
+                            colSpan={4}
+                            className="text-center py-6 text-gray-500"
+                          >
+                            Aucun départ ou retour prévu aujourd'hui.
+                          </td>
+                        </tr>
+                      )}
                   </tbody>
                 </table>
               </div>
             </div>
 
-            {/* Calendrier (Droite - 1 col) */}
+            {/* Calendrier / Raccourcis (Droite) */}
             <div className="lg:col-span-1">
-              <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl p-6 h-full">
-                <h2 className="font-display text-lg font-medium mb-4">
-                  Aperçu de la semaine
-                </h2>
-
-                {/* Mini Calendrier (Statique) */}
-                <div className="grid grid-cols-7 gap-1 text-center mb-4">
-                  {["L", "M", "M", "J", "V", "S", "D"].map((day, i) => (
-                    <span
-                      key={i}
-                      className="text-[10px] font-bold text-gray-500 uppercase"
-                    >
-                      {day}
-                    </span>
-                  ))}
-                  {[...Array(7)].map((_, i) => (
-                    <div
-                      key={i}
-                      className={`aspect-square rounded-lg flex items-center justify-center text-xs font-medium ${i === 3 ? "bg-urja-red text-white" : "bg-white/5 text-gray-400"}`}
-                    >
-                      {22 + i}
-                    </div>
-                  ))}
-                </div>
-
-                {/* Liste des événements */}
-                <div className="space-y-3 mt-6">
-                  <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">
-                    Événements
-                  </p>
-                  <div className="flex items-center gap-3">
-                    <div className="w-1 h-8 bg-urja-red rounded-full"></div>
-                    <div>
-                      <p className="text-xs font-medium text-white">
-                        Départ Audi RS6
-                      </p>
-                      <p className="text-[10px] text-gray-500">
-                        Aujourd'hui, 09:00
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <div className="w-1 h-8 bg-green-500 rounded-full"></div>
-                    <div>
-                      <p className="text-xs font-medium text-white">
-                        Retour Mercedes GLC
-                      </p>
-                      <p className="text-[10px] text-gray-500">
-                        Aujourd'hui, 14:30
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <div className="w-1 h-8 bg-blue-500 rounded-full"></div>
-                    <div>
-                      <p className="text-xs font-medium text-white">
-                        Maintenance BMW X5
-                      </p>
-                      <p className="text-[10px] text-gray-500">Demain, 10:00</p>
-                    </div>
-                  </div>
+              <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl p-6 h-full flex flex-col">
+                <h2 className="text-lg font-bold mb-4">Actions Rapides</h2>
+                <div className="space-y-3 flex-1">
+                  <Link
+                    href="/admin/vehicules/ajouter"
+                    className="block p-4 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl transition"
+                  >
+                    <p className="text-sm font-bold text-white">
+                      Ajouter un véhicule
+                    </p>
+                    <p className="text-[10px] text-gray-500 mt-1">
+                      Enregistrer une nouvelle voiture dans la flotte.
+                    </p>
+                  </Link>
+                  <Link
+                    href="/admin/contrats"
+                    className="block p-4 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl transition"
+                  >
+                    <p className="text-sm font-bold text-white">
+                      Valider un départ
+                    </p>
+                    <p className="text-[10px] text-gray-500 mt-1">
+                      Imprimer le contrat et remettre les clés.
+                    </p>
+                  </Link>
+                  <Link
+                    href="/admin/maintenance"
+                    className="block p-4 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl transition"
+                  >
+                    <p className="text-sm font-bold text-white">
+                      Nouvelle intervention
+                    </p>
+                    <p className="text-[10px] text-gray-500 mt-1">
+                      Planifier une maintenance ou réparation.
+                    </p>
+                  </Link>
+                  <Link
+                    href="/admin/finance"
+                    className="block p-4 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl transition"
+                  >
+                    <p className="text-sm font-bold text-white">
+                      Encaisser un paiement
+                    </p>
+                    <p className="text-[10px] text-gray-500 mt-1">
+                      Générer une facture ou enregistrer un règlement.
+                    </p>
+                  </Link>
                 </div>
               </div>
             </div>

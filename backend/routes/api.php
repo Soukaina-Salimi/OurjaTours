@@ -3,6 +3,8 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ClientController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\FinanceController;
 use App\Http\Controllers\MaintenanceRuleController;
 use App\Http\Controllers\ReservationController;
 use App\Http\Controllers\VehicleController;
@@ -29,7 +31,6 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // --- Réservations (Client) ---
     Route::post('/reservations', [ReservationController::class, 'store']);
-    Route::get('/client/reservations', [ReservationController::class, 'index']);
 
     // --- Réservations (Admin) ---
     Route::get('/admin/reservations', [ReservationController::class, 'adminIndex']);
@@ -58,4 +59,19 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/admin/maintenance-rules', [MaintenanceRuleController::class, 'store']);
     Route::post('/admin/reservations/{id}/pickup', [ReservationController::class, 'pickup']);
     Route::post('/admin/reservations/{id}/return', [ReservationController::class, 'returnVehicle']);
+
+    // Finance
+    Route::get('/admin/finance', [FinanceController::class, 'index']);
+    Route::post('/admin/finance/invoices', [FinanceController::class, 'generateInvoice']);
+    Route::post('/admin/finance/payments', [FinanceController::class, 'storePayment']);
+    Route::post('/admin/finance/expenses', [FinanceController::class, 'storeExpense']);
+    Route::get('/admin/finance/invoices/{id}/pdf', [FinanceController::class, 'downloadPdf']);
+
+    Route::get('/admin/dashboard', [DashboardController::class, 'index']);
+    Route::get('/admin/settings', [App\Http\Controllers\SettingController::class, 'index']);
+    Route::post('/admin/settings', [App\Http\Controllers\SettingController::class, 'update']);
+
+    Route::get('/client/reservations', [ReservationController::class, 'index']);
+    Route::get('/client/dashboard', [ClientController::class, 'dashboard']);
+    Route::put('/client/profile', [ClientController::class, 'updateProfile']);
 });

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 
 // --- ICONES ---
 const LayoutDashboard = () => (
@@ -143,22 +144,141 @@ const PlusIcon = () => (
 );
 
 export default function AdminSettingsPage() {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState("Agence");
 
+  // État pour les paramètres
+  const [settings, setSettings] = useState<any>({
+    agency_name: "",
+    agency_phone: "",
+    agency_email: "",
+    agency_address: "",
+    currency: "MAD",
+    service_fee: "150",
+    insurance_fee: "200",
+    vat_rate: "20",
+    deposit_amount: "5000",
+  });
+
+  // État pour les utilisateurs
+  const [users, setUsers] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    const fetchData = async () => {
+      const token = localStorage.getItem("auth_token");
+      if (!token) {
+        router.push("/connexion");
+        return;
+      }
+
+      try {
+        // 1. Charger les paramètres
+        const resSettings = await fetch("/api/admin/settings", {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/json",
+          },
+        });
+        const dataSettings = await resSettings.json();
+        if (dataSettings.success)
+          setSettings((prev: any) => ({ ...prev, ...dataSettings.data }));
+
+        // 2. Charger les utilisateurs (Admin)
+        const resUsers = await fetch("/api/admin/clients", {
+          // On réutilise la route clients mais on filtrera en frontend
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/json",
+          },
+        });
+        const dataUsers = await resUsers.json();
+        if (dataUsers.success) {
+          // On garde uniquement les admins
+          setUsers(dataUsers.data.filter((u: any) => u.role === "admin"));
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    fetchData();
+  }, [router]);
+
+  const handleLogout = async () => {
+    const token = localStorage.getItem("auth_token");
+    try {
+      if (token)
+        await fetch("/api/logout", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/json",
+          },
+        });
+    } catch (error) {
+      console.error(error);
+    } finally {
+      localStorage.clear();
+      window.location.href = "/connexion";
+    }
+  };
+
+  const handleSaveSettings = async () => {
+    setMessage("Enregistrement en cours...");
+    const token = localStorage.getItem("auth_token");
+
+    try {
+      const res = await fetch("/api/admin/settings", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(settings),
+      });
+
+      if (res.ok) {
+        setMessage("Paramètres sauvegardés avec succès !");
+        setTimeout(() => setMessage(""), 3000);
+      } else {
+        setMessage("Erreur lors de la sauvegarde.");
+      }
+    } catch (err) {
+      setMessage("Erreur serveur.");
+    }
+  };
+
+  // Fonction utilitaire pour modifier un paramètre
+  const handleChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
+  ) => {
+    const { name, value } = e.target;
+    setSettings((prev: any) => ({ ...prev, [name]: value }));
+  };
+
+  if (isLoading)
+    return (
+      <div className="min-h-screen bg-[#050505] text-white flex items-center justify-center">
+        Chargement...
+      </div>
+    );
+
   return (
-    <main className="min-h-screen bg-[#050505] text-white font-sans selection:bg-urja-red selection:text-white overflow-x-hidden">
+    <main className="h-screen w-full bg-[#050505] text-white font-sans overflow-hidden flex flex-col relative">
       <div className="fixed inset-0 z-0 pointer-events-none">
-        <div className="absolute top-0 left-0 w-[800px] h-[800px] bg-urja-red/5 rounded-full blur-[200px]"></div>
-        <div className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-blue-500/5 rounded-full blur-[150px]"></div>
+        <div className="absolute top-0 left-0 w-[800px] h-[800px] bg-red-600/5 rounded-full blur-[200px]"></div>
       </div>
 
-      <nav className="fixed top-0 w-full z-50 bg-[#050505]/80 backdrop-blur-xl border-b border-white/5 h-16 flex items-center justify-between px-6">
+      <nav className="flex-shrink-0 w-full z-50 bg-[#050505]/80 backdrop-blur-xl border-b border-white/5 h-16 flex items-center justify-between px-6">
         <div className="flex items-center gap-3">
           <Link href="/" className="flex items-center group">
             <img
               src="/logo.png"
               alt="Ourja Tours"
-              className="h-18 w-auto object-contain brightness-0 invert opacity-90 group-hover:opacity-100 transition-opacity"
+              className="h-10 w-auto object-contain brightness-0 invert"
             />
           </Link>
         </div>
@@ -170,9 +290,9 @@ export default function AdminSettingsPage() {
         </div>
       </nav>
 
-      <div className="relative z-10 max-w-[1200px] mx-auto px-6 pt-24 pb-10 flex flex-col lg:flex-row gap-6">
-        <aside className="w-full lg:w-64 flex-shrink-0">
-          <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl p-4 sticky top-24 flex flex-col gap-1">
+      <div className="flex flex-1 overflow-hidden relative z-10">
+        <aside className="w-64 flex-shrink-0 border-r border-white/5 bg-[#050505]/40 hidden lg:flex flex-col h-[calc(100vh-4rem)]">
+          <div className="flex-1 overflow-y-auto scrollbar-hide p-4 pt-6">
             <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest px-4 mb-2">
               Menu Principal
             </p>
@@ -208,46 +328,49 @@ export default function AdminSettingsPage() {
               <Link
                 key={item.name}
                 href={item.link}
-                className={`flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold uppercase tracking-widest transition-all ${item.name === "Paramètres" ? "bg-urja-red text-white shadow-lg shadow-urja-red/20" : "text-gray-400 hover:text-white hover:bg-white/5"}`}
+                className="flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold uppercase tracking-widest text-gray-400 hover:text-white hover:bg-white/5 transition-all"
               >
-                {item.icon}
-                {item.name}
+                {item.icon} {item.name}
               </Link>
             ))}
-            <div className="border-t border-white/10 mt-4 pt-4">
-              <Link
-                href="/admin/parametres"
-                className="flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold uppercase tracking-widest bg-urja-red text-white shadow-lg shadow-urja-red/20 transition-all"
-              >
-                <SettingsIcon /> Paramètres
-              </Link>
-              <Link
-                href="/"
-                className="flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold uppercase tracking-widest text-gray-400 hover:text-urja-red transition-all mt-1"
-              >
-                <LogOut /> Déconnexion
-              </Link>
-            </div>
+          </div>
+          <div className="p-4 border-t border-white/10 bg-[#050505]/80">
+            <Link
+              href="/admin/parametres"
+              className="flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold uppercase tracking-widest bg-red-600 text-white shadow-lg shadow-red-600/20 transition-all"
+            >
+              <SettingsIcon /> Paramètres
+            </Link>
+            <button
+              onClick={handleLogout}
+              className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold uppercase tracking-widest text-gray-400 hover:text-red-600 transition-all mt-1"
+            >
+              <LogOut /> Déconnexion
+            </button>
           </div>
         </aside>
 
-        <div className="flex-1">
+        <div className="flex-1 overflow-y-auto p-6 md:p-10 scrollbar-hide">
           <div className="mb-6">
-            <h1 className="font-display text-3xl font-medium mb-1">
-              Paramètres
-            </h1>
+            <h1 className="text-3xl font-bold mb-1">Paramètres</h1>
             <p className="text-gray-400 text-sm font-light">
               Configurez votre agence et vos préférences.
             </p>
           </div>
 
-          {/* Onglets */}
+          {/* Message de succès */}
+          {message && (
+            <div className="mb-6 p-4 bg-green-500/10 border border-green-500/30 rounded-lg text-green-400 text-sm">
+              {message}
+            </div>
+          )}
+
           <div className="flex gap-2 mb-6 border-b border-white/10 pb-2 overflow-x-auto">
             {["Agence", "Tarifs & Taxes", "Utilisateurs"].map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
-                className={`px-4 py-2 text-[10px] font-bold uppercase tracking-widest whitespace-nowrap transition ${activeTab === tab ? "text-urja-red border-b-2 border-urja-red" : "text-gray-500 hover:text-white"}`}
+                className={`px-4 py-2 text-[10px] font-bold uppercase tracking-widest whitespace-nowrap transition ${activeTab === tab ? "text-red-600 border-b-2 border-red-600" : "text-gray-500 hover:text-white"}`}
               >
                 {tab}
               </button>
@@ -257,7 +380,7 @@ export default function AdminSettingsPage() {
           {/* Contenu Agence */}
           {activeTab === "Agence" && (
             <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl p-6 lg:p-8">
-              <h2 className="font-display text-xl font-medium mb-6">
+              <h2 className="text-xl font-bold mb-6">
                 Informations de l'agence
               </h2>
               <form className="space-y-5 max-w-2xl">
@@ -268,8 +391,10 @@ export default function AdminSettingsPage() {
                     </label>
                     <input
                       type="text"
-                      defaultValue="Urja Tours"
-                      className="w-full bg-urja-black/50 border border-white/10 rounded-lg p-3 text-sm text-white outline-none focus:border-urja-red transition"
+                      name="agency_name"
+                      value={settings.agency_name || ""}
+                      onChange={handleChange}
+                      className="w-full bg-black/50 border border-white/10 rounded-lg p-3 text-sm text-white outline-none focus:border-red-600 transition"
                     />
                   </div>
                   <div className="space-y-2">
@@ -278,8 +403,10 @@ export default function AdminSettingsPage() {
                     </label>
                     <input
                       type="tel"
-                      defaultValue="+212 6 00 00 00 00"
-                      className="w-full bg-urja-black/50 border border-white/10 rounded-lg p-3 text-sm text-white outline-none focus:border-urja-red transition"
+                      name="agency_phone"
+                      value={settings.agency_phone || ""}
+                      onChange={handleChange}
+                      className="w-full bg-black/50 border border-white/10 rounded-lg p-3 text-sm text-white outline-none focus:border-red-600 transition"
                     />
                   </div>
                 </div>
@@ -289,8 +416,10 @@ export default function AdminSettingsPage() {
                   </label>
                   <input
                     type="email"
-                    defaultValue="contact@urjatours.ma"
-                    className="w-full bg-urja-black/50 border border-white/10 rounded-lg p-3 text-sm text-white outline-none focus:border-urja-red transition"
+                    name="agency_email"
+                    value={settings.agency_email || ""}
+                    onChange={handleChange}
+                    className="w-full bg-black/50 border border-white/10 rounded-lg p-3 text-sm text-white outline-none focus:border-red-600 transition"
                   />
                 </div>
                 <div className="space-y-2">
@@ -299,22 +428,16 @@ export default function AdminSettingsPage() {
                   </label>
                   <input
                     type="text"
-                    defaultValue="Avenue Hassan II, Agadir 80000, Maroc"
-                    className="w-full bg-urja-black/50 border border-white/10 rounded-lg p-3 text-sm text-white outline-none focus:border-urja-red transition"
+                    name="agency_address"
+                    value={settings.agency_address || ""}
+                    onChange={handleChange}
+                    className="w-full bg-black/50 border border-white/10 rounded-lg p-3 text-sm text-white outline-none focus:border-red-600 transition"
                   />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
-                    Devise
-                  </label>
-                  <select className="w-full bg-urja-black/50 border border-white/10 rounded-lg p-3 text-sm text-white outline-none focus:border-urja-red transition">
-                    <option>MAD (Dirham marocain)</option>
-                    <option>EUR (Euro)</option>
-                  </select>
                 </div>
                 <button
                   type="button"
-                  className="bg-white text-urja-black px-6 py-3 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-urja-red hover:text-white transition-all mt-2"
+                  onClick={handleSaveSettings}
+                  className="bg-white text-black px-6 py-3 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-red-600 hover:text-white transition-all mt-2"
                 >
                   Enregistrer
                 </button>
@@ -325,7 +448,7 @@ export default function AdminSettingsPage() {
           {/* Contenu Tarifs */}
           {activeTab === "Tarifs & Taxes" && (
             <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl p-6 lg:p-8">
-              <h2 className="font-display text-xl font-medium mb-6">
+              <h2 className="text-xl font-bold mb-6">
                 Tarifs par défaut & Taxes
               </h2>
               <form className="space-y-5 max-w-2xl">
@@ -336,8 +459,10 @@ export default function AdminSettingsPage() {
                     </label>
                     <input
                       type="number"
-                      defaultValue="150"
-                      className="w-full bg-urja-black/50 border border-white/10 rounded-lg p-3 text-sm text-white outline-none focus:border-urja-red transition"
+                      name="service_fee"
+                      value={settings.service_fee || ""}
+                      onChange={handleChange}
+                      className="w-full bg-black/50 border border-white/10 rounded-lg p-3 text-sm text-white outline-none focus:border-red-600 transition"
                     />
                   </div>
                   <div className="space-y-2">
@@ -346,8 +471,10 @@ export default function AdminSettingsPage() {
                     </label>
                     <input
                       type="number"
-                      defaultValue="200"
-                      className="w-full bg-urja-black/50 border border-white/10 rounded-lg p-3 text-sm text-white outline-none focus:border-urja-red transition"
+                      name="insurance_fee"
+                      value={settings.insurance_fee || ""}
+                      onChange={handleChange}
+                      className="w-full bg-black/50 border border-white/10 rounded-lg p-3 text-sm text-white outline-none focus:border-red-600 transition"
                     />
                   </div>
                 </div>
@@ -358,8 +485,10 @@ export default function AdminSettingsPage() {
                     </label>
                     <input
                       type="number"
-                      defaultValue="20"
-                      className="w-full bg-urja-black/50 border border-white/10 rounded-lg p-3 text-sm text-white outline-none focus:border-urja-red transition"
+                      name="vat_rate"
+                      value={settings.vat_rate || ""}
+                      onChange={handleChange}
+                      className="w-full bg-black/50 border border-white/10 rounded-lg p-3 text-sm text-white outline-none focus:border-red-600 transition"
                     />
                   </div>
                   <div className="space-y-2">
@@ -368,14 +497,17 @@ export default function AdminSettingsPage() {
                     </label>
                     <input
                       type="number"
-                      defaultValue="5000"
-                      className="w-full bg-urja-black/50 border border-white/10 rounded-lg p-3 text-sm text-white outline-none focus:border-urja-red transition"
+                      name="deposit_amount"
+                      value={settings.deposit_amount || ""}
+                      onChange={handleChange}
+                      className="w-full bg-black/50 border border-white/10 rounded-lg p-3 text-sm text-white outline-none focus:border-red-600 transition"
                     />
                   </div>
                 </div>
                 <button
                   type="button"
-                  className="bg-white text-urja-black px-6 py-3 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-urja-red hover:text-white transition-all mt-2"
+                  onClick={handleSaveSettings}
+                  className="bg-white text-black px-6 py-3 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-red-600 hover:text-white transition-all mt-2"
                 >
                   Enregistrer
                 </button>
@@ -387,40 +519,24 @@ export default function AdminSettingsPage() {
           {activeTab === "Utilisateurs" && (
             <div className="space-y-4">
               <div className="flex justify-between items-center mb-2">
-                <h2 className="font-display text-xl font-medium">
+                <h2 className="text-xl font-bold">
                   Utilisateurs administrateurs
                 </h2>
-                <button className="bg-urja-red text-white px-4 py-2 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-red-700 transition flex items-center gap-2">
+                <button className="bg-red-600 text-white px-4 py-2 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-red-700 transition flex items-center gap-2">
                   <PlusIcon /> Inviter
                 </button>
               </div>
               <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl overflow-hidden">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-white/5 text-[10px] uppercase tracking-widest text-gray-400 border-b border-white/10">
+                  <thead className="bg-[#050505]/50 text-[10px] uppercase tracking-widest text-gray-400 border-b border-white/10">
                     <tr>
                       <th className="px-6 py-4 font-bold">Nom</th>
                       <th className="px-6 py-4 font-bold">Email</th>
                       <th className="px-6 py-4 font-bold">Rôle</th>
-                      <th className="px-6 py-4 font-bold">
-                        Dernière connexion
-                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5">
-                    {[
-                      {
-                        name: "Admin Principal",
-                        email: "admin@urjatours.ma",
-                        role: "Super Admin",
-                        lastLogin: "Aujourd'hui, 08:30",
-                      },
-                      {
-                        name: "Agent Agence",
-                        email: "agent@urjatours.ma",
-                        role: "Agent",
-                        lastLogin: "Hier, 18:45",
-                      },
-                    ].map((user, i) => (
+                    {users.map((user, i) => (
                       <tr key={i} className="hover:bg-white/5 transition">
                         <td className="px-6 py-4 font-medium text-white">
                           {user.name}
@@ -429,12 +545,9 @@ export default function AdminSettingsPage() {
                           {user.email}
                         </td>
                         <td className="px-6 py-4">
-                          <span className="px-2 py-1 rounded bg-white/10 text-[9px] font-bold uppercase tracking-widest text-gray-300">
-                            {user.role}
+                          <span className="px-2 py-1 rounded bg-red-600/20 text-[9px] font-bold uppercase tracking-widest text-red-400 border border-red-600/30">
+                            Administrateur
                           </span>
-                        </td>
-                        <td className="px-6 py-4 text-gray-500 text-xs">
-                          {user.lastLogin}
                         </td>
                       </tr>
                     ))}

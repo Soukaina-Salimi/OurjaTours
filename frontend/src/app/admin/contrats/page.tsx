@@ -368,9 +368,15 @@ export default function AdminContratsPage() {
             ))}
           </div>
           <div className="p-4 border-t border-white/10 bg-[#050505]/80">
+            <Link
+              href="/admin/parametres"
+              className="flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold uppercase tracking-widest text-gray-400 hover:text-white hover:bg-white/5 transition-all"
+            >
+              <SettingsIcon /> Paramètres
+            </Link>
             <button
               onClick={handleLogout}
-              className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold uppercase tracking-widest text-gray-400 hover:text-red-600 transition-all"
+              className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold uppercase tracking-widest text-gray-400 hover:text-red-600 transition-all mt-1"
             >
               <LogOut /> Déconnexion
             </button>

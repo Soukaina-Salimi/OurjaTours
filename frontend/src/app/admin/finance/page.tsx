@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 
 // --- ICONES ---
 const LayoutDashboard = () => (
@@ -168,29 +169,70 @@ const CheckCircle = () => (
     <polyline points="22 4 12 14.01 9 11.01" />
   </svg>
 );
-const AlertCircle = () => (
+const CloseIcon = () => (
   <svg
-    width="14"
-    height="14"
+    width="20"
+    height="20"
     viewBox="0 0 24 24"
     fill="none"
     stroke="currentColor"
     strokeWidth="2"
   >
-    <circle cx="12" cy="12" r="10" />
-    <line x1="12" x2="12" y1="8" y2="12" />
-    <line x1="12" x2="12.01" y1="16" y2="16" />
+    <line x1="18" x2="6" y1="6" y2="18" />
+    <line x1="6" x2="18" y1="6" y2="18" />
   </svg>
 );
 
 export default function AdminFinancePage() {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState("Factures");
+  const [data, setData] = useState<any>({
+    invoices: [],
+    payments: [],
+    expenses: [],
+    eligibleReservations: [], // <-- Ajout ici
+    kpis: { revenue: 0, expenses: 0, profit: 0 },
+  });
+  const [isLoading, setIsLoading] = useState(true);
+
+  // Modales
+  const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
+
+  // Données pour la modal de paiement
+  const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
+
+  const fetchFinanceData = async () => {
+    const token = localStorage.getItem("auth_token");
+    if (!token) {
+      router.push("/connexion");
+      return;
+    }
+    try {
+      const res = await fetch("/api/admin/finance", {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+        },
+      });
+      const json = await res.json();
+      if (json.success) setData(json.data);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchFinanceData();
+  }, [router]);
+
   const handleLogout = async () => {
     const token = localStorage.getItem("auth_token");
-
     try {
-      // 1. On demande à Laravel de détruire le token en base de données
-      if (token) {
+      if (token)
         await fetch("/api/logout", {
           method: "POST",
           headers: {
@@ -198,37 +240,66 @@ export default function AdminFinancePage() {
             Accept: "application/json",
           },
         });
-      }
     } catch (error) {
-      console.error("Erreur lors de la déconnexion serveur", error);
+      console.error(error);
     } finally {
-      // 2. Quoi qu'il arrive, on nettoie le navigateur
-      localStorage.removeItem("auth_token");
-      localStorage.removeItem("user_role");
-      localStorage.removeItem("user_name");
-
-      // 3. On redirige et on force le rechargement complet (window.location)
-      // C'est plus sûr que router.push pour vider tout l'état de React
+      localStorage.clear();
       window.location.href = "/connexion";
     }
   };
+
+  const formatDate = (dateString: string) => {
+    if (!dateString) return "";
+    return new Date(dateString).toLocaleDateString("fr-FR", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  };
+  // Fonction pour télécharger le PDF
+  const handleDownloadPdf = async (
+    invoiceId: number,
+    invoiceNumber: string,
+  ) => {
+    const token = localStorage.getItem("auth_token");
+    try {
+      const res = await fetch(`/api/admin/finance/invoices/${invoiceId}/pdf`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (res.ok) {
+        // On transforme la réponse en fichier (Blob)
+        const blob = await res.blob();
+        // On crée un lien invisible pour forcer le téléchargement
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `Facture-${invoiceNumber}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+      } else {
+        alert("Erreur lors de la génération du PDF.");
+      }
+    } catch (err) {
+      console.error(err);
+      alert("Erreur de connexion au serveur.");
+    }
+  };
   return (
-    /* H-screen et overflow-hidden pour bloquer le scroll global */
-    <main className="h-screen w-full bg-[#050505] text-white font-sans overflow-hidden flex flex-col">
-      {/* --- ARRIÈRE-PLAN GLOBAL --- */}
+    <main className="h-screen w-full bg-[#050505] text-white font-sans overflow-hidden flex flex-col relative">
       <div className="fixed inset-0 z-0 pointer-events-none">
         <div className="absolute top-0 left-0 w-[800px] h-[800px] bg-red-600/5 rounded-full blur-[200px]"></div>
-        <div className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-blue-500/5 rounded-full blur-[150px]"></div>
       </div>
 
-      {/* --- NAVBAR ADMIN (Fixe) --- */}
       <nav className="flex-shrink-0 w-full z-50 bg-[#050505]/80 backdrop-blur-xl border-b border-white/5 h-16 flex items-center justify-between px-6">
         <div className="flex items-center gap-3">
           <Link href="/" className="flex items-center group">
             <img
               src="/logo.png"
               alt="Ourja Tours"
-              className="h-10 w-auto object-contain brightness-0 invert opacity-90 group-hover:opacity-100 transition-opacity"
+              className="h-10 w-auto object-contain brightness-0 invert"
             />
           </Link>
         </div>
@@ -240,16 +311,12 @@ export default function AdminFinancePage() {
         </div>
       </nav>
 
-      {/* --- CONTENEUR PRINCIPAL (Sidebar + Contenu) --- */}
       <div className="flex flex-1 overflow-hidden relative z-10">
-        {/* --- SIDEBAR (Fixe, scrollable si besoin mais scrollbar cachée) --- */}
         <aside className="w-64 flex-shrink-0 border-r border-white/5 bg-[#050505]/40 hidden lg:flex flex-col h-[calc(100vh-4rem)]">
-          {/* Zone scrollable */}
           <div className="flex-1 overflow-y-auto scrollbar-hide p-4 pt-6">
             <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest px-4 mb-2">
               Menu Principal
             </p>
-
             {[
               {
                 name: "Tableau de bord",
@@ -282,18 +349,12 @@ export default function AdminFinancePage() {
               <Link
                 key={item.name}
                 href={item.link}
-                className={`flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold uppercase tracking-widest transition-all ${
-                  item.name === "Finance"
-                    ? "bg-red-600 text-white shadow-lg shadow-red-600/20"
-                    : "text-gray-400 hover:text-white hover:bg-white/5"
-                }`}
+                className={`flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold uppercase tracking-widest transition-all ${item.name === "Finance" ? "bg-red-600 text-white shadow-lg shadow-red-600/20" : "text-gray-400 hover:text-white hover:bg-white/5"}`}
               >
                 {item.icon} {item.name}
               </Link>
             ))}
           </div>
-
-          {/* Section basse fixe (Paramètres + Déconnexion) */}
           <div className="p-4 border-t border-white/10 bg-[#050505]/80">
             <Link
               href="/admin/parametres"
@@ -303,20 +364,17 @@ export default function AdminFinancePage() {
             </Link>
             <button
               onClick={handleLogout}
-              className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold uppercase tracking-widest text-gray-400 hover:text-red-600 hover:bg-white/5 transition-all mt-1"
+              className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold uppercase tracking-widest text-gray-400 hover:text-red-600 transition-all mt-1"
             >
               <LogOut /> Déconnexion
             </button>
           </div>
         </aside>
 
-        {/* --- CONTENU PRINCIPAL (Scrollable) --- */}
         <div className="flex-1 overflow-y-auto p-6 md:p-10 scrollbar-hide">
-          {/* ... Le reste de votre contenu (Header, Barre de recherche, Grille) ... */}
-          {/* Header */}
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
             <div>
-              <h1 className="font-display text-3xl font-medium mb-1">
+              <h1 className="text-3xl font-bold mb-1">
                 Finance & Comptabilité
               </h1>
               <p className="text-gray-400 text-sm font-light">
@@ -324,11 +382,17 @@ export default function AdminFinancePage() {
               </p>
             </div>
             <div className="flex gap-2">
-              <button className="bg-white/5 border border-white/10 text-white px-4 py-2.5 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-white/10 transition">
-                Exporter CSV
+              <button
+                onClick={() => setIsInvoiceModalOpen(true)}
+                className="bg-white/5 border border-white/10 text-white px-4 py-2.5 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-white/10 transition"
+              >
+                Générer Facture
               </button>
-              <button className="bg-urja-red text-white px-5 py-2.5 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-red-700 transition flex items-center gap-2 shadow-lg shadow-urja-red/20">
-                <PlusIcon /> Nouvelle Facture
+              <button
+                onClick={() => setIsExpenseModalOpen(true)}
+                className="bg-red-600 text-white px-5 py-2.5 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-red-700 transition flex items-center gap-2 shadow-lg shadow-red-600/20"
+              >
+                <PlusIcon /> Nouvelle Dépense
               </button>
             </div>
           </div>
@@ -337,44 +401,37 @@ export default function AdminFinancePage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
             <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl p-5">
               <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">
-                Chiffre d'affaires (Mois)
+                Chiffre d'affaires (Total)
               </p>
-              <p className="text-3xl font-display font-bold text-green-400">
-                125 400 DH
-              </p>
-              <p className="text-[10px] text-gray-500 mt-1">
-                +12% vs mois dernier
+              <p className="text-3xl font-bold text-green-400">
+                {data.kpis.revenue} DH
               </p>
             </div>
             <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl p-5">
               <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">
-                Dépenses (Mois)
+                Dépenses (Total)
               </p>
-              <p className="text-3xl font-display font-bold text-red-400">
-                32 100 DH
-              </p>
-              <p className="text-[10px] text-gray-500 mt-1">
-                +5% vs mois dernier
+              <p className="text-3xl font-bold text-red-400">
+                {data.kpis.expenses} DH
               </p>
             </div>
             <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl p-5">
               <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">
                 Bénéfice Net
               </p>
-              <p className="text-3xl font-display font-bold text-white">
-                93 300 DH
+              <p className="text-3xl font-bold text-white">
+                {data.kpis.profit} DH
               </p>
-              <p className="text-[10px] text-gray-500 mt-1">Marge : 74%</p>
             </div>
           </div>
 
           {/* Onglets */}
           <div className="flex gap-2 mb-6 border-b border-white/10 pb-2 overflow-x-auto">
-            {["Factures", "Paiements", "Cautions", "Dépenses"].map((tab) => (
+            {["Factures", "Paiements", "Dépenses"].map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
-                className={`px-4 py-2 text-[10px] font-bold uppercase tracking-widest whitespace-nowrap transition ${activeTab === tab ? "text-urja-red border-b-2 border-urja-red" : "text-gray-500 hover:text-white"}`}
+                className={`px-4 py-2 text-[10px] font-bold uppercase tracking-widest whitespace-nowrap transition ${activeTab === tab ? "text-red-600 border-b-2 border-red-600" : "text-gray-500 hover:text-white"}`}
               >
                 {tab}
               </button>
@@ -384,8 +441,8 @@ export default function AdminFinancePage() {
           {/* Contenu : Factures */}
           {activeTab === "Factures" && (
             <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl overflow-hidden">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-white/5 text-[10px] uppercase tracking-widest text-gray-400 border-b border-white/10">
+              <table className="w-full text-left text-sm whitespace-nowrap">
+                <thead className="bg-[#050505]/50 text-[10px] uppercase tracking-widest text-gray-400 border-b border-white/10">
                   <tr>
                     <th className="px-6 py-4 font-bold">N° Facture</th>
                     <th className="px-6 py-4 font-bold">Client</th>
@@ -396,63 +453,62 @@ export default function AdminFinancePage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
-                  {[
-                    {
-                      id: "FAC-2024-012",
-                      client: "Jean Dupont",
-                      date: "24 Avril 2024",
-                      amount: "7 500 DH",
-                      status: "Payée",
-                    },
-                    {
-                      id: "FAC-2024-013",
-                      client: "Marie Martin",
-                      date: "26 Avril 2024",
-                      amount: "4 800 DH",
-                      status: "En attente",
-                    },
-                    {
-                      id: "FAC-2024-014",
-                      client: "Paul Bernard",
-                      date: "27 Avril 2024",
-                      amount: "9 000 DH",
-                      status: "Impayée",
-                    },
-                    {
-                      id: "FAC-2024-015",
-                      client: "Sophie Leroy",
-                      date: "20 Avril 2024",
-                      amount: "3 000 DH",
-                      status: "Payée",
-                    },
-                  ].map((row, i) => (
-                    <tr key={i} className="hover:bg-white/5 transition">
-                      <td className="px-6 py-4 font-mono text-xs">{row.id}</td>
-                      <td className="px-6 py-4 text-white font-medium">
-                        {row.client}
+                  {data.invoices.map((inv: any) => (
+                    <tr key={inv.id} className="hover:bg-white/5 transition">
+                      <td className="px-6 py-4 font-mono text-xs">
+                        {inv.invoice_number}
                       </td>
-                      <td className="px-6 py-4 text-gray-400">{row.date}</td>
-                      <td className="px-6 py-4 font-bold">{row.amount}</td>
+                      <td className="px-6 py-4 text-white font-medium">
+                        {inv.reservation?.driver_first_name}{" "}
+                        {inv.reservation?.driver_last_name}
+                      </td>
+                      <td className="px-6 py-4 text-gray-400">
+                        {formatDate(inv.issue_date)}
+                      </td>
+                      <td className="px-6 py-4 font-bold">
+                        {inv.amount_ttc} MAD
+                      </td>
                       <td className="px-6 py-4">
                         <span
-                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest border ${
-                            row.status === "Payée"
-                              ? "bg-green-500/10 text-green-400 border-green-500/20"
-                              : row.status === "Impayée"
-                                ? "bg-red-500/10 text-red-400 border-red-500/20"
-                                : "bg-yellow-500/10 text-yellow-400 border-yellow-500/20"
-                          }`}
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest border ${inv.status === "paid" ? "bg-green-500/10 text-green-400 border-green-500/20" : "bg-yellow-500/10 text-yellow-400 border-yellow-500/20"}`}
                         >
-                          {row.status}
+                          {inv.status === "paid" ? "Payée" : "En attente"}
                         </span>
                       </td>
-                      <td className="px-6 py-4 text-right">
-                        <button className="text-urja-red hover:text-white transition flex items-center gap-2 justify-end ml-auto text-[10px] font-bold uppercase tracking-widest">
-                          <DownloadIcon /> PDF
+                      <td className="px-6 py-4 text-right flex justify-end gap-2">
+                        {inv.status !== "paid" && (
+                          <button
+                            onClick={() => {
+                              setSelectedInvoice(inv);
+                              setIsPaymentModalOpen(true);
+                            }}
+                            className="text-green-500 hover:text-white transition text-[10px] font-bold uppercase tracking-widest bg-green-500/10 px-3 py-1.5 rounded-lg"
+                          >
+                            Encaisser
+                          </button>
+                        )}
+                        <button
+                          onClick={() =>
+                            handleDownloadPdf(inv.id, inv.invoice_number)
+                          }
+                          className="text-gray-400 hover:text-white transition p-2"
+                          title="Télécharger le PDF"
+                        >
+                          <DownloadIcon />
                         </button>
                       </td>
                     </tr>
                   ))}
+                  {data.invoices.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={6}
+                        className="text-center py-6 text-gray-500"
+                      >
+                        Aucune facture générée.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -461,133 +517,46 @@ export default function AdminFinancePage() {
           {/* Contenu : Paiements */}
           {activeTab === "Paiements" && (
             <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl overflow-hidden">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-white/5 text-[10px] uppercase tracking-widest text-gray-400 border-b border-white/10">
+              <table className="w-full text-left text-sm whitespace-nowrap">
+                <thead className="bg-[#050505]/50 text-[10px] uppercase tracking-widest text-gray-400 border-b border-white/10">
                   <tr>
                     <th className="px-6 py-4 font-bold">ID Paiement</th>
                     <th className="px-6 py-4 font-bold">Facture liée</th>
                     <th className="px-6 py-4 font-bold">Date</th>
                     <th className="px-6 py-4 font-bold">Méthode</th>
                     <th className="px-6 py-4 font-bold">Montant</th>
-                    <th className="px-6 py-4 font-bold">Statut</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
-                  {[
-                    {
-                      id: "PAY-001",
-                      invoice: "FAC-2024-012",
-                      date: "24 Avril 2024",
-                      method: "Carte Bancaire",
-                      amount: "7 500 DH",
-                      status: "Validé",
-                    },
-                    {
-                      id: "PAY-002",
-                      invoice: "FAC-2024-015",
-                      date: "20 Avril 2024",
-                      method: "Espèces",
-                      amount: "3 000 DH",
-                      status: "Validé",
-                    },
-                    {
-                      id: "PAY-003",
-                      invoice: "FAC-2024-011",
-                      date: "15 Avril 2024",
-                      method: "Virement",
-                      amount: "5 200 DH",
-                      status: "Validé",
-                    },
-                  ].map((row, i) => (
-                    <tr key={i} className="hover:bg-white/5 transition">
-                      <td className="px-6 py-4 font-mono text-xs">{row.id}</td>
+                  {data.payments.map((pay: any) => (
+                    <tr key={pay.id} className="hover:bg-white/5 transition">
+                      <td className="px-6 py-4 font-mono text-xs">
+                        PAY-{pay.id.toString().padStart(3, "0")}
+                      </td>
                       <td className="px-6 py-4 text-gray-400 font-mono text-xs">
-                        {row.invoice}
+                        {pay.invoice?.invoice_number}
                       </td>
-                      <td className="px-6 py-4 text-gray-400">{row.date}</td>
-                      <td className="px-6 py-4 text-gray-300">{row.method}</td>
+                      <td className="px-6 py-4 text-gray-400">
+                        {formatDate(pay.payment_date)}
+                      </td>
+                      <td className="px-6 py-4 text-gray-300 capitalize">
+                        {pay.method}
+                      </td>
                       <td className="px-6 py-4 font-bold text-white">
-                        {row.amount}
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className="flex items-center gap-1.5 text-green-400 text-[10px] font-bold uppercase tracking-widest">
-                          <CheckCircle /> {row.status}
-                        </span>
+                        {pay.amount} MAD
                       </td>
                     </tr>
                   ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {/* Contenu : Cautions */}
-          {activeTab === "Cautions" && (
-            <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl overflow-hidden">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-white/5 text-[10px] uppercase tracking-widest text-gray-400 border-b border-white/10">
-                  <tr>
-                    <th className="px-6 py-4 font-bold">Client</th>
-                    <th className="px-6 py-4 font-bold">Véhicule</th>
-                    <th className="px-6 py-4 font-bold">Montant bloqué</th>
-                    <th className="px-6 py-4 font-bold">Date de blocage</th>
-                    <th className="px-6 py-4 font-bold">Statut</th>
-                    <th className="px-6 py-4 font-bold text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/5">
-                  {[
-                    {
-                      client: "Jean Dupont",
-                      car: "Audi RS6",
-                      amount: "5 000 DH",
-                      date: "24 Avril 2024",
-                      status: "Bloquée",
-                    },
-                    {
-                      client: "Paul Bernard",
-                      car: "Range Rover",
-                      amount: "6 000 DH",
-                      date: "27 Avril 2024",
-                      status: "Bloquée",
-                    },
-                    {
-                      client: "Sophie Leroy",
-                      car: "BMW X5",
-                      amount: "4 500 DH",
-                      date: "20 Avril 2024",
-                      status: "Rendue",
-                    },
-                  ].map((row, i) => (
-                    <tr key={i} className="hover:bg-white/5 transition">
-                      <td className="px-6 py-4 text-white font-medium">
-                        {row.client}
-                      </td>
-                      <td className="px-6 py-4 text-gray-400">{row.car}</td>
-                      <td className="px-6 py-4 font-bold text-white">
-                        {row.amount}
-                      </td>
-                      <td className="px-6 py-4 text-gray-400">{row.date}</td>
-                      <td className="px-6 py-4">
-                        <span
-                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest border ${
-                            row.status === "Bloquée"
-                              ? "bg-yellow-500/10 text-yellow-400 border-yellow-500/20"
-                              : "bg-green-500/10 text-green-400 border-green-500/20"
-                          }`}
-                        >
-                          {row.status}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 text-right">
-                        {row.status === "Bloquée" && (
-                          <button className="text-urja-red hover:text-white transition text-[10px] font-bold uppercase tracking-widest">
-                            Rendre la caution
-                          </button>
-                        )}
+                  {data.payments.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={5}
+                        className="text-center py-6 text-gray-500"
+                      >
+                        Aucun paiement enregistré.
                       </td>
                     </tr>
-                  ))}
+                  )}
                 </tbody>
               </table>
             </div>
@@ -596,71 +565,303 @@ export default function AdminFinancePage() {
           {/* Contenu : Dépenses */}
           {activeTab === "Dépenses" && (
             <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl overflow-hidden">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-white/5 text-[10px] uppercase tracking-widest text-gray-400 border-b border-white/10">
+              <table className="w-full text-left text-sm whitespace-nowrap">
+                <thead className="bg-[#050505]/50 text-[10px] uppercase tracking-widest text-gray-400 border-b border-white/10">
                   <tr>
                     <th className="px-6 py-4 font-bold">Catégorie</th>
                     <th className="px-6 py-4 font-bold">Description</th>
                     <th className="px-6 py-4 font-bold">Date</th>
                     <th className="px-6 py-4 font-bold">Montant</th>
-                    <th className="px-6 py-4 font-bold">Statut</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5">
-                  {[
-                    {
-                      cat: "Carburant",
-                      desc: "Plein Audi RS6",
-                      date: "24 Avril 2024",
-                      amount: "800 DH",
-                      status: "Payé",
-                    },
-                    {
-                      cat: "Réparation",
-                      desc: "Plaquettes de frein Audi RS6",
-                      date: "20 Avril 2024",
-                      amount: "3 500 DH",
-                      status: "Payé",
-                    },
-                    {
-                      cat: "Salaires",
-                      desc: "Salaire Agent Agence",
-                      date: "01 Avril 2024",
-                      amount: "6 000 DH",
-                      status: "Payé",
-                    },
-                    {
-                      cat: "Lavage",
-                      desc: "Nettoyage complet flotte",
-                      date: "15 Avril 2024",
-                      amount: "1 200 DH",
-                      status: "Payé",
-                    },
-                  ].map((row, i) => (
-                    <tr key={i} className="hover:bg-white/5 transition">
+                  {data.expenses.map((exp: any) => (
+                    <tr key={exp.id} className="hover:bg-white/5 transition">
                       <td className="px-6 py-4">
                         <span className="bg-white/10 px-2 py-1 rounded text-[10px] font-bold uppercase tracking-widest text-gray-300">
-                          {row.cat}
+                          {exp.category}
                         </span>
                       </td>
-                      <td className="px-6 py-4 text-white">{row.desc}</td>
-                      <td className="px-6 py-4 text-gray-400">{row.date}</td>
+                      <td className="px-6 py-4 text-white">
+                        {exp.description}
+                      </td>
+                      <td className="px-6 py-4 text-gray-400">
+                        {formatDate(exp.expense_date)}
+                      </td>
                       <td className="px-6 py-4 font-bold text-red-400">
-                        - {row.amount}
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className="flex items-center gap-1.5 text-green-400 text-[10px] font-bold uppercase tracking-widest">
-                          <CheckCircle /> {row.status}
-                        </span>
+                        - {exp.amount} MAD
                       </td>
                     </tr>
                   ))}
+                  {data.expenses.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={4}
+                        className="text-center py-6 text-gray-500"
+                      >
+                        Aucune dépense enregistrée.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
           )}
         </div>
       </div>
+
+      {/* MODAL : GÉNÉRER FACTURE */}
+      {isInvoiceModalOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="bg-[#0a0a0c] border border-white/10 rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl">
+            <div className="flex justify-between items-center p-6 border-b border-white/10">
+              <h2 className="text-xl font-bold">Générer une Facture</h2>
+              <button
+                onClick={() => setIsInvoiceModalOpen(false)}
+                className="text-gray-400 hover:text-white"
+              >
+                <CloseIcon />
+              </button>
+            </div>
+            <form
+              className="p-6 space-y-4"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const formData = new FormData(e.currentTarget);
+                const token = localStorage.getItem("auth_token");
+                const res = await fetch("/api/admin/finance/invoices", {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${token}`,
+                  },
+                  body: JSON.stringify({
+                    reservation_id: formData.get("reservation_id"),
+                  }),
+                });
+                if (res.ok) {
+                  setIsInvoiceModalOpen(false);
+                  fetchFinanceData();
+                } else {
+                  alert("Erreur (La facture existe peut-être déjà ?)");
+                }
+              }}
+            >
+              <div>
+                <label className="block text-xs text-gray-400 mb-1">
+                  Sélectionner une réservation terminée
+                </label>
+                <select
+                  required
+                  name="reservation_id"
+                  className="w-full bg-black/50 border border-white/10 p-3 rounded-lg text-white"
+                >
+                  <option value="">Choisir une réservation...</option>
+
+                  {/* 👇 On boucle sur les réservations éligibles au lieu de les mettre en dur 👇 */}
+                  {data.eligibleReservations.map((res: any) => (
+                    <option key={res.id} value={res.id}>
+                      RES-{res.id.toString().padStart(4, "0")} •{" "}
+                      {res.driver_first_name} {res.driver_last_name} •{" "}
+                      {res.vehicle?.brand} {res.vehicle?.model} • Total:{" "}
+                      {Number(res.total_price) + Number(res.additional_fees)}{" "}
+                      MAD
+                    </option>
+                  ))}
+                </select>
+                {data.eligibleReservations.length === 0 && (
+                  <p className="text-[10px] text-yellow-500 mt-2">
+                    Aucune réservation terminée en attente de facturation.
+                  </p>
+                )}
+              </div>
+              <button
+                type="submit"
+                className="w-full bg-red-600 text-white font-bold py-3 rounded-xl mt-4 hover:bg-red-700 transition"
+              >
+                Générer
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL : ENREGISTRER PAIEMENT */}
+      {isPaymentModalOpen && selectedInvoice && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="bg-[#0a0a0c] border border-white/10 rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl">
+            <div className="flex justify-between items-center p-6 border-b border-white/10">
+              <h2 className="text-xl font-bold">Encaisser la Facture</h2>
+              <button
+                onClick={() => setIsPaymentModalOpen(false)}
+                className="text-gray-400 hover:text-white"
+              >
+                <CloseIcon />
+              </button>
+            </div>
+            <form
+              className="p-6 space-y-4"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const formData = new FormData(e.currentTarget);
+                const token = localStorage.getItem("auth_token");
+                const res = await fetch("/api/admin/finance/payments", {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${token}`,
+                  },
+                  body: JSON.stringify({
+                    invoice_id: selectedInvoice.id,
+                    amount: formData.get("amount"),
+                    method: formData.get("method"),
+                  }),
+                });
+                if (res.ok) {
+                  setIsPaymentModalOpen(false);
+                  fetchFinanceData();
+                } else {
+                  alert("Erreur");
+                }
+              }}
+            >
+              <div className="bg-white/5 p-4 rounded-xl border border-white/10 mb-4">
+                <p className="text-sm text-gray-300">
+                  Facture :{" "}
+                  <strong className="text-white">
+                    {selectedInvoice.invoice_number}
+                  </strong>
+                </p>
+                <p className="text-sm text-gray-300">
+                  Montant attendu :{" "}
+                  <strong className="text-red-500">
+                    {selectedInvoice.amount_ttc} MAD
+                  </strong>
+                </p>
+              </div>
+              <div>
+                <label className="block text-xs text-gray-400 mb-1">
+                  Montant encaissé (MAD)
+                </label>
+                <input
+                  required
+                  name="amount"
+                  type="number"
+                  defaultValue={selectedInvoice.amount_ttc}
+                  className="w-full bg-black/50 border border-white/10 p-3 rounded-lg text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-400 mb-1">
+                  Méthode de paiement
+                </label>
+                <select
+                  name="method"
+                  className="w-full bg-black/50 border border-white/10 p-3 rounded-lg text-white"
+                >
+                  <option value="Espèces">Espèces</option>
+                  <option value="Carte Bancaire">Carte Bancaire</option>
+                  <option value="Virement">Virement</option>
+                </select>
+              </div>
+              <button
+                type="submit"
+                className="w-full bg-green-600 text-white font-bold py-3 rounded-xl mt-4 hover:bg-green-700 transition"
+              >
+                Confirmer le paiement
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL : AJOUTER DÉPENSE */}
+      {isExpenseModalOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="bg-[#0a0a0c] border border-white/10 rounded-3xl w-full max-w-lg overflow-hidden shadow-2xl">
+            <div className="flex justify-between items-center p-6 border-b border-white/10">
+              <h2 className="text-xl font-bold">Nouvelle Dépense</h2>
+              <button
+                onClick={() => setIsExpenseModalOpen(false)}
+                className="text-gray-400 hover:text-white"
+              >
+                <CloseIcon />
+              </button>
+            </div>
+            <form
+              className="p-6 space-y-4"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const formData = new FormData(e.currentTarget);
+                const token = localStorage.getItem("auth_token");
+                const res = await fetch("/api/admin/finance/expenses", {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    Authorization: `Bearer ${token}`,
+                  },
+                  body: JSON.stringify({
+                    category: formData.get("category"),
+                    description: formData.get("description"),
+                    amount: formData.get("amount"),
+                  }),
+                });
+                if (res.ok) {
+                  setIsExpenseModalOpen(false);
+                  fetchFinanceData();
+                } else {
+                  alert("Erreur");
+                }
+              }}
+            >
+              <div>
+                <label className="block text-xs text-gray-400 mb-1">
+                  Catégorie
+                </label>
+                <select
+                  name="category"
+                  className="w-full bg-black/50 border border-white/10 p-3 rounded-lg text-white"
+                >
+                  <option value="Carburant">Carburant</option>
+                  <option value="Maintenance">Maintenance</option>
+                  <option value="Salaires">Salaires</option>
+                  <option value="Lavage">Lavage</option>
+                  <option value="Autre">Autre</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs text-gray-400 mb-1">
+                  Description
+                </label>
+                <input
+                  required
+                  name="description"
+                  type="text"
+                  placeholder="Ex: Plein d'essence Clio"
+                  className="w-full bg-black/50 border border-white/10 p-3 rounded-lg text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-400 mb-1">
+                  Montant (MAD)
+                </label>
+                <input
+                  required
+                  name="amount"
+                  type="number"
+                  className="w-full bg-black/50 border border-white/10 p-3 rounded-lg text-white"
+                />
+              </div>
+              <button
+                type="submit"
+                className="w-full bg-red-600 text-white font-bold py-3 rounded-xl mt-4 hover:bg-red-700 transition"
+              >
+                Enregistrer la dépense
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

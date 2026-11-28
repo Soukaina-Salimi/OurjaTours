@@ -70,9 +70,9 @@ export default function ReservationClient() {
     end_date: "",
   });
 
-  // --- CHARGEMENT DE LA VOITURE ---
+  // --- CHARGEMENT DE LA VOITURE ET DU CLIENT ---
   useEffect(() => {
-    const fetchCar = async () => {
+    const fetchData = async () => {
       const token = localStorage.getItem("auth_token");
       if (!token) {
         router.push("/connexion"); // Si pas connecté, on redirige
@@ -85,18 +85,46 @@ export default function ReservationClient() {
       }
 
       try {
-        const res = await fetch(`/api/vehicles/${carId}`, {
+        // 1. Récupérer les infos de la voiture
+        const resCar = await fetch(`/api/vehicles/${carId}`, {
           headers: { Accept: "application/json" },
         });
-        const data = await res.json();
-        if (data.success) setCar(data.data);
+        const dataCar = await resCar.json();
+        if (dataCar.success) setCar(dataCar.data);
+
+        // 2. Récupérer les infos du client connecté
+        const resUser = await fetch("/api/me", {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/json",
+          },
+        });
+        const dataUser = await resUser.json();
+
+        if (dataUser.success) {
+          const user = dataUser.data;
+          // On sépare le nom complet (ex: "Jean Dupont") en Prénom / Nom
+          const nameParts = user.name.split(" ");
+          const firstName = nameParts[0] || "";
+          const lastName = nameParts.slice(1).join(" ") || "";
+
+          // On pré-remplit le formulaire
+          setFormData((prev) => ({
+            ...prev,
+            driver_first_name: firstName,
+            driver_last_name: lastName,
+            driver_email: user.email || "",
+            driver_phone: user.phone || "",
+          }));
+        }
       } catch (err) {
         console.error(err);
       } finally {
         setIsLoading(false);
       }
     };
-    fetchCar();
+
+    fetchData();
   }, [carId, router]);
 
   // --- CALCUL DYNAMIQUE DU PRIX ---

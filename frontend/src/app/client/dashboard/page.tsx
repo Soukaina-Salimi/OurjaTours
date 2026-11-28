@@ -3,7 +3,8 @@
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 
 // --- ICONES ---
 const LayoutDashboard = () => (
@@ -120,77 +121,105 @@ const StarIcon = () => (
 );
 
 export default function ClientDashboard() {
-  const [activeTab, setActiveTab] = useState("Tableau de bord");
+  const router = useRouter();
+  const [data, setData] = useState<any>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
-  // Données fictives de l'utilisateur
-  const user = {
-    firstName: "Jean",
-    lastName: "Dupont",
-    email: "jean.dupont@exemple.com",
-    memberSince: "Membre depuis 2022",
-    loyaltyPoints: 1250,
+  useEffect(() => {
+    const fetchDashboard = async () => {
+      const token = localStorage.getItem("auth_token");
+      if (!token) {
+        router.push("/connexion");
+        return;
+      }
+
+      try {
+        const res = await fetch("/api/client/dashboard", {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/json",
+          },
+        });
+        const json = await res.json();
+        if (json.success) setData(json.data);
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    fetchDashboard();
+  }, [router]);
+
+  const handleLogout = async () => {
+    const token = localStorage.getItem("auth_token");
+    try {
+      if (token)
+        await fetch("/api/logout", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: "application/json",
+          },
+        });
+    } catch (error) {
+      console.error(error);
+    } finally {
+      localStorage.clear();
+      window.location.href = "/connexion";
+    }
   };
 
-  // Données de la réservation en cours
-  const currentBooking = {
-    id: "RES-2024-001",
-    car: "Audi RS6",
-    img: "https://images.unsplash.com/photo-1603584173870-7f23fdae1b7a?q=80&w=800&auto=format&fit=crop",
-    startDate: "24 Avril 2024",
-    endDate: "28 Avril 2024",
-    pickup: "Agadir, Maroc",
-    status: "En cours",
-    price: "7500 DH",
+  const formatDate = (dateString: string) => {
+    return new Date(dateString).toLocaleDateString("fr-FR", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
   };
 
-  // Données de l'historique
-  const pastBookings = [
-    {
-      id: "RES-2023-089",
-      car: "Mercedes GLC",
-      date: "12 Dec 2023",
-      price: "3200 DH",
-      status: "Terminé",
-    },
-    {
-      id: "RES-2023-054",
-      car: "Range Rover Evoque",
-      date: "05 Juil 2023",
-      price: "4500 DH",
-      status: "Terminé",
-    },
-    {
-      id: "RES-2023-012",
-      car: "BMW X5",
-      date: "15 Mars 2023",
-      price: "3800 DH",
-      status: "Annulé",
-    },
-  ];
+  if (isLoading)
+    return (
+      <div className="min-h-screen bg-[#050505] flex items-center justify-center text-white">
+        Chargement de votre espace...
+      </div>
+    );
+  if (!data)
+    return (
+      <div className="min-h-screen bg-[#050505] flex items-center justify-center text-white">
+        Erreur de chargement.
+      </div>
+    );
+
+  const { user, currentBooking, pastBookings, totalBookings } = data;
+  const initials = user.name
+    .split(" ")
+    .map((n: string) => n[0])
+    .join("")
+    .substring(0, 2)
+    .toUpperCase();
 
   return (
-    <main className="min-h-screen bg-urja-black text-white font-sans selection:bg-urja-red selection:text-white overflow-x-hidden">
-      {/* --- ARRIÈRE-PLAN GLOBAL --- */}
+    <main className="min-h-screen bg-[#050505] text-white font-sans overflow-x-hidden">
       <div className="fixed inset-0 z-0 pointer-events-none">
-        <div className="absolute top-0 left-0 w-[600px] h-[600px] bg-urja-red/10 rounded-full blur-[150px]"></div>
-        <div className="absolute bottom-0 right-0 w-[600px] h-[600px] bg-blue-500/5 rounded-full blur-[150px]"></div>
+        <div className="absolute top-0 left-0 w-[600px] h-[600px] bg-red-600/10 rounded-full blur-[150px]"></div>
       </div>
 
       <Navbar />
 
-      {/* --- CONTENU PRINCIPAL (Grille avec Sidebar) --- */}
       <div className="relative z-10 max-w-[1400px] mx-auto px-6 pt-32 pb-20 flex flex-col lg:flex-row gap-8">
-        {/* --- SIDEBAR (Menu Latéral) --- */}
-        {/* Sidebar */}
+        {/* SIDEBAR */}
         <aside className="w-full lg:w-64 flex-shrink-0">
           <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl p-4 sticky top-28 flex flex-col gap-2">
             <div className="flex items-center gap-3 p-3 mb-4 border-b border-white/10">
-              <div className="w-10 h-10 rounded-full bg-urja-red/20 border border-urja-red/30 flex items-center justify-center text-urja-red font-bold text-sm">
-                JD
+              <div className="w-10 h-10 rounded-full bg-red-600/20 border border-red-600/30 flex items-center justify-center text-red-600 font-bold text-sm">
+                {initials}
               </div>
               <div>
-                <p className="text-sm font-medium text-white">Jean Dupont</p>
-                <p className="text-[10px] text-gray-500">Membre depuis 2022</p>
+                <p className="text-sm font-medium text-white truncate w-32">
+                  {user.name}
+                </p>
+                <p className="text-[10px] text-gray-500">Client</p>
               </div>
             </div>
             {[
@@ -218,30 +247,28 @@ export default function ClientDashboard() {
               <Link
                 key={item.name}
                 href={item.link}
-                className={`flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold uppercase tracking-widest transition-all ${item.name === "Tableau de bord" ? "bg-urja-red text-white shadow-lg shadow-urja-red/20" : "text-gray-400 hover:text-white hover:bg-white/5"}`}
+                className={`flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold uppercase tracking-widest transition-all ${item.name === "Tableau de bord" ? "bg-red-600 text-white shadow-lg shadow-red-600/20" : "text-gray-400 hover:text-white hover:bg-white/5"}`}
               >
-                {item.icon}
-                {item.name}
+                {item.icon} {item.name}
               </Link>
             ))}
             <div className="border-t border-white/10 mt-4 pt-4">
-              <Link
-                href="/"
-                className="flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold uppercase tracking-widest text-gray-400 hover:text-urja-red transition-all"
+              <button
+                onClick={handleLogout}
+                className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-xs font-bold uppercase tracking-widest text-gray-400 hover:text-red-600 transition-all"
               >
                 <LogOut /> Déconnexion
-              </Link>
+              </button>
             </div>
           </div>
         </aside>
 
-        {/* --- CONTENU DU DASHBOARD --- */}
+        {/* CONTENU */}
         <div className="flex-1">
-          {/* Header */}
           <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-8 gap-4">
             <div>
-              <h1 className="font-display text-3xl font-medium mb-1">
-                Bonjour, {user.firstName}.
+              <h1 className="text-3xl font-bold mb-1">
+                Bonjour, {user.name.split(" ")[0]}.
               </h1>
               <p className="text-gray-400 text-sm font-light">
                 Voici un résumé de votre activité.
@@ -249,7 +276,7 @@ export default function ClientDashboard() {
             </div>
             <Link
               href="/vehicules"
-              className="bg-white text-urja-black px-6 py-3 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-urja-red hover:text-white transition-all flex items-center gap-2"
+              className="bg-white text-black px-6 py-3 rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-red-600 hover:text-white transition-all flex items-center gap-2"
             >
               <PlusIcon /> Nouvelle Réservation
             </Link>
@@ -261,17 +288,17 @@ export default function ClientDashboard() {
               <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">
                 Réservations
               </p>
-              <p className="text-3xl font-display font-bold text-white">12</p>
+              <p className="text-3xl font-bold text-white">{totalBookings}</p>
             </div>
             <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl p-6">
               <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">
                 Points Fidélité
               </p>
               <div className="flex items-center gap-2">
-                <p className="text-3xl font-display font-bold text-white">
-                  {user.loyaltyPoints}
+                <p className="text-3xl font-bold text-white">
+                  {totalBookings * 100}
                 </p>
-                <span className="text-urja-red">
+                <span className="text-red-600">
                   <StarIcon />
                 </span>
               </div>
@@ -280,7 +307,7 @@ export default function ClientDashboard() {
               <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">
                 Statut
               </p>
-              <p className="text-lg font-bold text-urja-red mt-1">
+              <p className="text-lg font-bold text-red-500 mt-1">
                 Membre Premium
               </p>
             </div>
@@ -289,91 +316,125 @@ export default function ClientDashboard() {
           {/* Réservation en Cours */}
           <div className="mb-8">
             <h2 className="text-sm font-bold uppercase tracking-widest text-gray-300 mb-4 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-urja-red animate-pulse"></span>{" "}
+              <span className="w-2 h-2 rounded-full bg-red-600 animate-pulse"></span>{" "}
               Réservation en cours
             </h2>
-            <div className="bg-white/5 backdrop-blur-lg border border-urja-red/30 rounded-2xl p-6 flex flex-col md:flex-row gap-6 items-center">
-              <img
-                src={currentBooking.img}
-                alt={currentBooking.car}
-                className="w-full md:w-48 h-32 object-cover rounded-xl"
-              />
-              <div className="flex-1">
-                <div className="flex justify-between items-start mb-2">
-                  <h3 className="font-display text-2xl font-medium">
-                    {currentBooking.car}
-                  </h3>
-                  <span className="bg-urja-red text-white text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-widest">
-                    {currentBooking.status}
-                  </span>
+
+            {currentBooking ? (
+              <div className="bg-white/5 backdrop-blur-lg border border-red-600/30 rounded-2xl p-6 flex flex-col md:flex-row gap-6 items-center">
+                <img
+                  src={
+                    currentBooking.vehicle?.image_url ||
+                    "https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?q=80&w=800"
+                  }
+                  alt="Voiture"
+                  className="w-full md:w-48 h-32 object-cover rounded-xl"
+                />
+                <div className="flex-1">
+                  <div className="flex justify-between items-start mb-2">
+                    <h3 className="text-2xl font-bold">
+                      {currentBooking.vehicle?.brand}{" "}
+                      {currentBooking.vehicle?.model}
+                    </h3>
+                    <span className="bg-red-600 text-white text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-widest">
+                      {currentBooking.status === "confirmed"
+                        ? "À venir"
+                        : "En cours"}
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-500 mb-4">
+                    Réservation N° RES-
+                    {currentBooking.id.toString().padStart(4, "0")}
+                  </p>
+                  <div className="grid grid-cols-2 gap-4 text-sm">
+                    <div className="flex items-center gap-2 text-gray-400">
+                      <CalendarIcon /> Du{" "}
+                      {formatDate(currentBooking.start_date)} au{" "}
+                      {formatDate(currentBooking.end_date)}
+                    </div>
+                    <div className="flex items-center gap-2 text-gray-400">
+                      <MapPin /> Rabat - Ourja Tours
+                    </div>
+                  </div>
                 </div>
-                <p className="text-xs text-gray-500 mb-4">
-                  Réservation N° {currentBooking.id}
-                </p>
-                <div className="grid grid-cols-2 gap-4 text-sm">
-                  <div className="flex items-center gap-2 text-gray-400">
-                    <CalendarIcon /> {currentBooking.startDate} -{" "}
-                    {currentBooking.endDate}
-                  </div>
-                  <div className="flex items-center gap-2 text-gray-400">
-                    <MapPin /> {currentBooking.pickup}
-                  </div>
+                <div className="text-right">
+                  <p className="text-xl font-bold text-white mb-3">
+                    {currentBooking.total_price} MAD
+                  </p>
+                  <Link
+                    href="/client/reservations"
+                    className="text-[10px] font-bold uppercase tracking-widest border border-white/20 px-4 py-2 rounded-lg hover:bg-white hover:text-black transition"
+                  >
+                    Voir le contrat
+                  </Link>
                 </div>
               </div>
-              <div className="text-right">
-                <p className="text-xl font-bold text-white mb-3">
-                  {currentBooking.price}
-                </p>
-                <button className="text-[10px] font-bold uppercase tracking-widest border border-white/20 px-4 py-2 rounded-lg hover:bg-white hover:text-black transition">
-                  Voir le contrat
-                </button>
+            ) : (
+              <div className="bg-white/5 border border-white/10 rounded-2xl p-8 text-center text-gray-500">
+                Vous n'avez aucune réservation en cours.{" "}
+                <Link
+                  href="/vehicules"
+                  className="text-red-500 hover:underline"
+                >
+                  Louez une voiture
+                </Link>
               </div>
-            </div>
+            )}
           </div>
 
-          {/* Historique des Réservations */}
+          {/* Historique */}
           <div>
             <h2 className="text-sm font-bold uppercase tracking-widest text-gray-300 mb-4">
               Historique récent
             </h2>
             <div className="bg-white/5 backdrop-blur-lg border border-white/10 rounded-2xl overflow-hidden">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-white/5 text-[10px] uppercase tracking-widest text-gray-400">
-                  <tr>
-                    <th className="px-6 py-4 font-bold">Véhicule</th>
-                    <th className="px-6 py-4 font-bold">Date</th>
-                    <th className="px-6 py-4 font-bold">Montant</th>
-                    <th className="px-6 py-4 font-bold">Statut</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/5">
-                  {pastBookings.map((booking, i) => (
-                    <tr key={i} className="hover:bg-white/5 transition">
-                      <td className="px-6 py-4 font-medium">{booking.car}</td>
-                      <td className="px-6 py-4 text-gray-400">
-                        {booking.date}
-                      </td>
-                      <td className="px-6 py-4 font-medium">{booking.price}</td>
-                      <td className="px-6 py-4">
-                        <span
-                          className={`text-[10px] font-bold uppercase tracking-widest px-2 py-1 rounded-full ${
-                            booking.status === "Terminé"
-                              ? "bg-green-500/10 text-green-400"
-                              : "bg-red-500/10 text-red-400"
-                          }`}
-                        >
-                          {booking.status}
-                        </span>
-                      </td>
+              {pastBookings.length === 0 ? (
+                <div className="p-8 text-center text-gray-500">
+                  Aucun historique pour le moment.
+                </div>
+              ) : (
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-[#050505]/50 text-[10px] uppercase tracking-widest text-gray-400 border-b border-white/10">
+                    <tr>
+                      <th className="px-6 py-4 font-bold">Véhicule</th>
+                      <th className="px-6 py-4 font-bold">Date</th>
+                      <th className="px-6 py-4 font-bold">Montant</th>
+                      <th className="px-6 py-4 font-bold">Statut</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-white/5">
+                    {pastBookings.map((booking: any) => (
+                      <tr
+                        key={booking.id}
+                        className="hover:bg-white/5 transition"
+                      >
+                        <td className="px-6 py-4 font-medium">
+                          {booking.vehicle?.brand} {booking.vehicle?.model}
+                        </td>
+                        <td className="px-6 py-4 text-gray-400">
+                          {formatDate(booking.start_date)}
+                        </td>
+                        <td className="px-6 py-4 font-medium">
+                          {booking.total_price} MAD
+                        </td>
+                        <td className="px-6 py-4">
+                          <span
+                            className={`text-[10px] font-bold uppercase tracking-widest px-2 py-1 rounded-full ${booking.status === "completed" ? "bg-green-500/10 text-green-400" : "bg-red-500/10 text-red-400"}`}
+                          >
+                            {booking.status === "completed"
+                              ? "Terminé"
+                              : "Annulé"}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </div>
           </div>
         </div>
       </div>
-
       <Footer />
     </main>
   );
