@@ -168,7 +168,33 @@ export default function ReservationsPage() {
     };
     return new Date(dateString).toLocaleDateString("fr-FR", options);
   };
+  const handleDownloadContract = async (reservationId: number) => {
+    const token = localStorage.getItem("auth_token");
+    try {
+      const res = await fetch(
+        `/api/client/reservations/${reservationId}/contract`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      );
 
+      if (res.ok) {
+        const blob = await res.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `Contrat-RES-${reservationId}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+      } else {
+        alert("Erreur lors du téléchargement du contrat.");
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
   return (
     <main className="min-h-screen bg-[#050505] text-white font-sans selection:bg-red-600 selection:text-white">
       <div className="fixed inset-0 z-0 pointer-events-none">
@@ -196,7 +222,7 @@ export default function ReservationsPage() {
               {
                 name: "Tableau de bord",
                 icon: <LayoutDashboard />,
-                link: "/client/espace",
+                link: "/client/dashboard",
               },
               {
                 name: "Mes Réservations",
@@ -326,14 +352,27 @@ export default function ReservationsPage() {
                         {booking.id.toString().padStart(4, "0")}
                       </p>
 
-                      <div className="flex justify-between items-center">
+                      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mt-4 w-full">
                         <p className="text-sm text-gray-400">
                           Du {formatDate(booking.start_date)} au{" "}
                           {formatDate(booking.end_date)}
                         </p>
-                        <p className="font-bold text-white">
-                          {booking.total_price} MAD
-                        </p>
+
+                        <div className="flex items-center gap-4 w-full sm:w-auto justify-between sm:justify-end">
+                          <p className="font-bold text-white text-lg">
+                            {booking.total_price} MAD
+                          </p>
+
+                          {/* BOUTON DE TÉLÉCHARGEMENT DU CONTRAT */}
+                          {booking.status !== "cancelled" && (
+                            <button
+                              onClick={() => handleDownloadContract(booking.id)}
+                              className="bg-white/10 border border-white/20 text-white hover:bg-white hover:text-black px-4 py-2 rounded-lg text-[10px] font-bold uppercase tracking-widest transition flex items-center gap-2"
+                            >
+                              Contrat PDF
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>

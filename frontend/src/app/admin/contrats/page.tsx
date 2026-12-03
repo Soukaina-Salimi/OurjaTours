@@ -298,7 +298,34 @@ export default function AdminContratsPage() {
       minute: "2-digit",
     });
   };
+  const handleDownloadContract = async (reservationId: number) => {
+    const token = localStorage.getItem("auth_token");
+    try {
+      const res = await fetch(
+        `/api/admin/reservations/${reservationId}/contract`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      );
 
+      if (res.ok) {
+        const blob = await res.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `Contrat-RES-${reservationId}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.URL.revokeObjectURL(url);
+      } else {
+        alert("Erreur lors de la génération du contrat PDF.");
+      }
+    } catch (err) {
+      console.error(err);
+      alert("Erreur de connexion.");
+    }
+  };
   return (
     <main className="h-screen w-full bg-[#050505] text-white font-sans overflow-hidden flex flex-col relative">
       <div className="fixed inset-0 z-0 pointer-events-none">
@@ -472,10 +499,10 @@ export default function AdminContratsPage() {
 
                           <div className="flex gap-2 w-full md:w-auto">
                             <button
-                              onClick={() => openModal(res, "contract")}
+                              onClick={() => handleDownloadContract(res.id)}
                               className="flex-1 md:flex-none px-4 py-3 bg-white text-black rounded-lg text-[10px] font-bold uppercase tracking-widest hover:bg-gray-200 transition flex items-center justify-center gap-2"
                             >
-                              <DownloadIcon /> Contrat
+                              <DownloadIcon /> Contrat PDF
                             </button>
                             <button
                               onClick={() =>
@@ -592,11 +619,11 @@ export default function AdminContratsPage() {
                               </td>
                               <td className="px-6 py-4 text-right">
                                 <button
-                                  onClick={() => openModal(res, "contract")}
+                                  onClick={() => handleDownloadContract(res.id)}
                                   className="w-8 h-8 rounded-lg bg-white/5 border border-white/10 inline-flex items-center justify-center text-gray-400 hover:text-white hover:border-white transition"
-                                  title="Voir le contrat"
+                                  title="Télécharger le contrat"
                                 >
-                                  <FileTextIcon />
+                                  <DownloadIcon />
                                 </button>
                               </td>
                             </tr>

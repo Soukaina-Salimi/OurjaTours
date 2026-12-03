@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Reservation;
+use App\Models\Setting;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 
 class ReservationController extends Controller
@@ -147,5 +149,29 @@ class ReservationController extends Controller
         }
 
         return response()->json(['success' => true, 'message' => 'Retour validé, kilométrage mis à jour.']);
+    }
+
+    public function downloadContract($id)
+    {
+        $reservation = Reservation::with(['vehicle', 'user'])->findOrFail($id);
+        $settings = Setting::all()->pluck('value', 'key');
+
+        $pdf = Pdf::loadView('pdf.contract', compact('reservation', 'settings'));
+
+        return $pdf->download('Contrat-RES-' . $reservation->id . '.pdf');
+    }
+    public function downloadClientContract(Request $request, $id)
+    {
+        $reservation = Reservation::with(['vehicle', 'user'])->findOrFail($id);
+
+        // SÉCURITÉ : On vérifie que la réservation appartient bien au client connecté
+        if ($reservation->user_id !== $request->user()->id) {
+            return response()->json(['success' => false, 'message' => 'Non autorisé'], 403);
+        }
+
+        $settings = Setting::all()->pluck('value', 'key');
+        $pdf = Pdf::loadView('pdf.contract', compact('reservation', 'settings'));
+
+        return $pdf->download('Contrat-RES-' . $reservation->id . '.pdf');
     }
 }

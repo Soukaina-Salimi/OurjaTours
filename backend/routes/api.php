@@ -74,4 +74,6 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/client/reservations', [ReservationController::class, 'index']);
     Route::get('/client/dashboard', [ClientController::class, 'dashboard']);
     Route::put('/client/profile', [ClientController::class, 'updateProfile']);
+    Route::get('/admin/reservations/{id}/contract', [ReservationController::class, 'downloadContract']);
+    Route::get('/client/reservations/{id}/contract', [ReservationController::class, 'downloadClientContract']);
 });
